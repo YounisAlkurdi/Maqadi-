@@ -35,27 +35,48 @@ const pushStatusTextEl = document.getElementById("push-status-text");
 const pushToggleBtn = document.getElementById("push-toggle-btn");
 const pushTestBtn = document.getElementById("push-test-btn");
 const pwaInstallBtn = document.getElementById("pwa-install-btn");
+const pwaInstallHelpEl = document.getElementById("pwa-install-help");
+const toastRoot = document.getElementById("toast-root");
+
+function notify(message) {
+  if (toastRoot) showToast(toastRoot, message);
+}
+
+const isStandalone =
+  window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+if (isStandalone && pwaInstallBtn) {
+  pwaInstallBtn.hidden = true;
+}
 
 let deferredInstallPrompt = null;
 window.addEventListener("beforeinstallprompt", (event) => {
   event.preventDefault();
   deferredInstallPrompt = event;
-  if (pwaInstallBtn) pwaInstallBtn.hidden = false;
+  if (pwaInstallBtn && !isStandalone) pwaInstallBtn.hidden = false;
 });
 window.addEventListener("appinstalled", () => {
   deferredInstallPrompt = null;
   if (pwaInstallBtn) pwaInstallBtn.hidden = true;
+  if (pwaInstallHelpEl) pwaInstallHelpEl.hidden = true;
 });
 if (pwaInstallBtn) {
   pwaInstallBtn.addEventListener("click", async () => {
-    if (!deferredInstallPrompt) return;
-    deferredInstallPrompt.prompt();
-    const choice = await deferredInstallPrompt.userChoice;
-    if (choice && choice.outcome === "accepted") {
-      showToast("جاري تثبيت التطبيق…");
+    if (deferredInstallPrompt) {
+      deferredInstallPrompt.prompt();
+      const choice = await deferredInstallPrompt.userChoice;
+      if (choice && choice.outcome === "accepted") {
+        notify("جاري تثبيت التطبيق…");
+      }
+      deferredInstallPrompt = null;
+      return;
     }
-    deferredInstallPrompt = null;
-    pwaInstallBtn.hidden = true;
+    if (pwaInstallHelpEl) {
+      const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
+      pwaInstallHelpEl.textContent = isIos
+        ? "على آيفون (Safari): اضغط زر المشاركة في الأسفل ثم اختر «إضافة إلى الشاشة الرئيسية»."
+        : "على أندرويد (Chrome): اضغط قائمة المتصفح (⋮) ثم اختر «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».";
+      pwaInstallHelpEl.hidden = false;
+    }
   });
 }
 
@@ -121,9 +142,9 @@ copyInviteBtn.addEventListener("click", async () => {
   if (!currentInviteCode) return;
   try {
     await navigator.clipboard.writeText(currentInviteCode);
-    showToast("تم نسخ رمز الدعوة");
+    notify("تم نسخ رمز الدعوة");
   } catch {
-    showToast(`رمز الدعوة: ${currentInviteCode}`);
+    notify(`رمز الدعوة: ${currentInviteCode}`);
   }
 });
 
@@ -135,7 +156,7 @@ rotateInviteBtn.addEventListener("click", async () => {
     const res = await rotateInviteCode();
     currentInviteCode = res.invite_code || "";
     inviteCodeEl.textContent = currentInviteCode || "------";
-    showToast("تم تجديد رمز الدعوة");
+    notify("تم تجديد رمز الدعوة");
   } catch (err) {
     errorEl.textContent = err.message || "تعذر تجديد رمز الدعوة";
     errorEl.hidden = false;
@@ -170,9 +191,9 @@ logoutCopyCodeBtn.addEventListener("click", async () => {
   if (!currentInviteCode) return;
   try {
     await navigator.clipboard.writeText(currentInviteCode);
-    showToast("تم نسخ كود البيت");
+    notify("تم نسخ كود البيت");
   } catch {
-    showToast("انسخ الكود يدوياً: " + currentInviteCode);
+    notify("انسخ الكود يدوياً: " + currentInviteCode);
   }
 });
 logoutConfirmBtn.addEventListener("click", () => {
@@ -203,7 +224,7 @@ removeConfirmBtn.addEventListener("click", async () => {
     const next = currentMembers.filter((m) => m.id !== target.id);
     closeRemoveDialog();
     renderMembers(next, currentActorId);
-    showToast(`تمت إزالة ${target.display_name}`);
+    notify(`تمت إزالة ${target.display_name}`);
   } catch (err) {
     removeErrorEl.textContent = err.message || "تعذر إزالة العضو";
     removeErrorEl.hidden = false;
@@ -320,7 +341,7 @@ pushToggleBtn.addEventListener("click", async () => {
     if (existing) {
       await unsubscribePush(existing.endpoint);
       await existing.unsubscribe();
-      showToast("تم إيقاف الإشعارات على هذا الجهاز");
+      notify("تم إيقاف الإشعارات على هذا الجهاز");
     } else {
       const permission = await Notification.requestPermission();
       if (permission !== "granted") {
@@ -339,10 +360,10 @@ pushToggleBtn.addEventListener("click", async () => {
           auth: json.keys.auth,
         },
       });
-      showToast("تم تفعيل الإشعارات بنجاح");
+      notify("تم تفعيل الإشعارات بنجاح");
     }
   } catch (err) {
-    showToast(err.message || "تعذر تحديث إعدادات الإشعارات");
+    notify(err.message || "تعذر تحديث إعدادات الإشعارات");
   } finally {
     await refreshPushState();
   }
@@ -353,12 +374,12 @@ pushTestBtn.addEventListener("click", async () => {
   try {
     const res = await sendTestPush();
     if (res && res.sent_count > 0) {
-      showToast("تم إرسال الإشعار التجريبي");
+      notify("تم إرسال الإشعار التجريبي");
     } else {
-      showToast("لا توجد أجهزة مشتركة حالياً");
+      notify("لا توجد أجهزة مشتركة حالياً");
     }
   } catch (err) {
-    showToast(err.message || "تعذر إرسال الإشعار التجريبي");
+    notify(err.message || "تعذر إرسال الإشعار التجريبي");
   } finally {
     pushTestBtn.disabled = false;
   }
