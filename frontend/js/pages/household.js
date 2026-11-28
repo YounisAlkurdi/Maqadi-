@@ -7,6 +7,12 @@ import {
 } from "../api.js";
 import { showToast } from "../components/toast.js";
 import { requireAuth } from "../guard.js";
+import {
+  hasInstallPrompt,
+  isStandaloneMode,
+  onInstallPromptChange,
+  promptInstall,
+} from "../pwa.js";
 import { initShell } from "../shell.js";
 
 const titleEl = document.getElementById("household-title");
