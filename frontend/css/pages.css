@@ -520,6 +520,7 @@
 
 .quick-add-row .input {
   flex: 1;
+  min-width: 0;
 }
 
 .quick-add-extras {
@@ -896,6 +897,45 @@
 .member-remove-btn {
   margin-inline-start: auto;
   color: var(--color-urgent);
+}
+
+/* --- Voice Input (Quick-Add) --- */
+.voice-btn {
+  flex-shrink: 0;
+  width: var(--tap-min);
+  height: var(--tap-min);
+  padding: 0;
+  color: var(--color-text-muted);
+}
+
+.voice-btn:hover {
+  color: var(--color-primary);
+  border-color: var(--color-primary);
+}
+
+.voice-btn--active {
+  background-color: var(--color-urgent-tint);
+  border-color: var(--color-urgent);
+  color: var(--color-urgent);
+  animation: voice-ring 1.4s ease-out infinite;
+}
+
+@keyframes voice-ring {
+  0% {
+    box-shadow: 0 0 0 0 rgba(214, 69, 69, 0.35);
+  }
+  70% {
+    box-shadow: 0 0 0 7px rgba(214, 69, 69, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(214, 69, 69, 0);
+  }
+}
+
+.voice-status {
+  font-size: var(--text-secondary);
+  color: var(--color-text-muted);
+  margin: 0;
 }
 
 /* --- History Page (F11) --- */

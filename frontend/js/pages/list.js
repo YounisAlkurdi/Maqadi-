@@ -5,6 +5,7 @@ import { suggestCategory } from "../components/keywords.js";
 import { showToast } from "../components/toast.js";
 import { requireAuth } from "../guard.js";
 import { initShell } from "../shell.js";
+import { initVoiceInput } from "../voice.js";
 
 const POLL_INTERVAL_MS = 5000;
 
@@ -40,6 +41,32 @@ const quickDup = document.getElementById("quick-add-dup");
 const quickDupEdit = document.getElementById("quick-add-dup-edit");
 const quickDupCancel = document.getElementById("quick-add-dup-cancel");
 const fabAdd = document.getElementById("fab-add");
+
+// Voice input wiring (next to Quick-Add)
+const voiceBtn = document.getElementById("voice-btn");
+const voiceStatusEl = document.getElementById("voice-status");
+initVoiceInput({
+  textarea: quickName,
+  btn: voiceBtn,
+  statusEl: voiceStatusEl,
+  onTranscript: async (transcript) => {
+    openPasteModal("voice");
+    pasteTextarea.value = transcript;
+    pasteError.hidden = true;
+    pasteExtractBtn.disabled = true;
+    pasteExtractBtn.textContent = "جاري الاستخراج…";
+    try {
+      const data = await previewPaste(transcript);
+      renderPastePreview(data);
+    } catch (err) {
+      pasteError.textContent = err.message || "تعذر استخراج الأغراض";
+      pasteError.hidden = false;
+    } finally {
+      pasteExtractBtn.disabled = false;
+      pasteExtractBtn.textContent = "استخرج الأغراض";
+    }
+  },
+});
 
 // Edit dialog elements
 const editBackdrop = document.getElementById("edit-dialog-backdrop");
@@ -425,8 +452,10 @@ init();
 // --- WhatsApp Paste Modal ---
 const pasteOpenBtn = document.getElementById("paste-open-btn");
 const pasteBackdrop = document.getElementById("paste-dialog-backdrop");
+const pasteDialogTitle = document.getElementById("paste-dialog-title");
 const pasteCloseBtn = document.getElementById("paste-dialog-close");
 const pasteCancelBtn = document.getElementById("paste-cancel-btn");
+const pasteTextareaLabel = document.getElementById("paste-textarea-label");
 const pasteTextarea = document.getElementById("paste-textarea");
 const pasteError = document.getElementById("paste-error");
 const pasteExtractBtn = document.getElementById("paste-extract-btn");
@@ -436,7 +465,12 @@ const pastePreviewList = document.getElementById("paste-preview-list");
 const pastePreviewCount = document.getElementById("paste-preview-count");
 const pasteEngineBadge = document.getElementById("paste-engine-badge");
 
-function openPasteModal() {
+function openPasteModal(source = "paste") {
+  const isVoice = source === "voice";
+  pasteDialogTitle.textContent = isVoice ? "استخراج الطلبات من الصوت" : "لصق رسائل الواتساب";
+  pasteTextareaLabel.textContent = isVoice
+    ? "النص المسموع (لا يتم حفظ التسجيل)"
+    : "الصق الرسائل هنا (لا يتم حفظ النص الأصلي)";
   state.pastePreviewItems = [];
   pasteTextarea.value = "";
   pasteError.hidden = true;
@@ -526,7 +560,7 @@ function renderPastePreview(data) {
   pasteConfirmBtn.disabled = false;
 }
 
-pasteOpenBtn.addEventListener("click", openPasteModal);
+pasteOpenBtn.addEventListener("click", () => openPasteModal("paste"));
 pasteCloseBtn.addEventListener("click", closePasteModal);
 pasteCancelBtn.addEventListener("click", closePasteModal);
 pasteBackdrop.addEventListener("click", (e) => {
