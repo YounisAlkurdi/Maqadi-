@@ -4,8 +4,12 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#2B7A78">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="مقاضي">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
   <title>طلبات البيت — البيت</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -42,6 +46,17 @@
         <section class="card household-card">
           <h2 class="section-title">أفراد البيت</h2>
           <ul id="members-list" class="members-list"></ul>
+        </section>
+
+        <section class="card household-card">
+          <h2 class="section-title">الإشعارات</h2>
+          <p id="push-status-text" class="page-subtitle">جاري التحقق من حالة الإشعارات…</p>
+          <div class="invite-code-actions">
+            <button type="button" id="push-toggle-btn" class="btn btn-primary" disabled>تفعيل الإشعارات</button>
+            <button type="button" id="push-test-btn" class="btn btn-secondary" hidden>إرسال إشعار تجريبي</button>
+            <button type="button" id="pwa-install-btn" class="btn btn-secondary">تثبيت التطبيق</button>
+          </div>
+          <p id="pwa-install-help" class="page-subtitle" hidden></p>
         </section>
 
         <section class="card household-card">

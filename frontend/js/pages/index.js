@@ -1,4 +1,5 @@
 import { createHousehold, getToken, joinHousehold, setToken } from "../api.js";
+import "../pwa.js";
 
 const MEMBER_COLORS = [
   "#2A7F85",

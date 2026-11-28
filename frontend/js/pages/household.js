@@ -1,6 +1,20 @@
-import { clearToken, removeMember, rotateInviteCode } from "../api.js";
+import {
+  clearToken,
+  getVapidPublicKey,
+  removeMember,
+  rotateInviteCode,
+  sendTestPush,
+  subscribePush,
+  unsubscribePush,
+} from "../api.js";
 import { showToast } from "../components/toast.js";
 import { requireAuth } from "../guard.js";
+import {
+  hasInstallPrompt,
+  isStandaloneMode,
+  onInstallPromptChange,
+  promptInstall,
+} from "../pwa.js";
 import { initShell } from "../shell.js";
 
 const titleEl = document.getElementById("household-title");
@@ -23,6 +37,49 @@ const logoutCopyCodeBtn = document.getElementById("logout-copy-code");
 const logoutCloseBtn = document.getElementById("logout-dialog-close");
 const logoutCancelBtn = document.getElementById("logout-dialog-cancel");
 const logoutConfirmBtn = document.getElementById("logout-dialog-confirm");
+const pushStatusTextEl = document.getElementById("push-status-text");
+const pushToggleBtn = document.getElementById("push-toggle-btn");
+const pushTestBtn = document.getElementById("push-test-btn");
+const pwaInstallBtn = document.getElementById("pwa-install-btn");
+const pwaInstallHelpEl = document.getElementById("pwa-install-help");
+const toastRoot = document.getElementById("toast-root");
+
+function notify(message) {
+  if (toastRoot) showToast(toastRoot, message);
+}
+
+const isStandalone = isStandaloneMode();
+if (isStandalone && pwaInstallBtn) {
+  pwaInstallBtn.hidden = true;
+}
+
+onInstallPromptChange((available) => {
+  if (pwaInstallBtn && !isStandalone) {
+    pwaInstallBtn.hidden = false;
+    if (available && pwaInstallHelpEl) {
+      pwaInstallHelpEl.hidden = true;
+    }
+  }
+});
+
+if (pwaInstallBtn) {
+  pwaInstallBtn.addEventListener("click", async () => {
+    if (hasInstallPrompt()) {
+      const choice = await promptInstall();
+      if (choice && choice.outcome === "accepted") {
+        notify("جاري تثبيت التطبيق…");
+      }
+      return;
+    }
+    if (pwaInstallHelpEl) {
+      const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
+      pwaInstallHelpEl.textContent = isIos
+        ? "على آيفون (Safari): اضغط زر المشاركة في الأسفل ثم اختر «إضافة إلى الشاشة الرئيسية»."
+        : "على أندرويد (Chrome): اضغط قائمة المتصفح (⋮) ثم اختر «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».";
+      pwaInstallHelpEl.hidden = false;
+    }
+  });
+}
 
 let currentInviteCode = "";
 let currentMembers = [];
@@ -86,9 +143,9 @@ copyInviteBtn.addEventListener("click", async () => {
   if (!currentInviteCode) return;
   try {
     await navigator.clipboard.writeText(currentInviteCode);
-    showToast("تم نسخ رمز الدعوة");
+    notify("تم نسخ رمز الدعوة");
   } catch {
-    showToast(`رمز الدعوة: ${currentInviteCode}`);
+    notify(`رمز الدعوة: ${currentInviteCode}`);
   }
 });
 
@@ -100,7 +157,7 @@ rotateInviteBtn.addEventListener("click", async () => {
     const res = await rotateInviteCode();
     currentInviteCode = res.invite_code || "";
     inviteCodeEl.textContent = currentInviteCode || "------";
-    showToast("تم تجديد رمز الدعوة");
+    notify("تم تجديد رمز الدعوة");
   } catch (err) {
     errorEl.textContent = err.message || "تعذر تجديد رمز الدعوة";
     errorEl.hidden = false;
@@ -135,9 +192,9 @@ logoutCopyCodeBtn.addEventListener("click", async () => {
   if (!currentInviteCode) return;
   try {
     await navigator.clipboard.writeText(currentInviteCode);
-    showToast("تم نسخ كود البيت");
+    notify("تم نسخ كود البيت");
   } catch {
-    showToast("انسخ الكود يدوياً: " + currentInviteCode);
+    notify("انسخ الكود يدوياً: " + currentInviteCode);
   }
 });
 logoutConfirmBtn.addEventListener("click", () => {
@@ -168,7 +225,7 @@ removeConfirmBtn.addEventListener("click", async () => {
     const next = currentMembers.filter((m) => m.id !== target.id);
     closeRemoveDialog();
     renderMembers(next, currentActorId);
-    showToast(`تمت إزالة ${target.display_name}`);
+    notify(`تمت إزالة ${target.display_name}`);
   } catch (err) {
     removeErrorEl.textContent = err.message || "تعذر إزالة العضو";
     removeErrorEl.hidden = false;
@@ -193,6 +250,140 @@ async function init() {
   currentInviteCode = me.household.invite_code || "";
   inviteCodeEl.textContent = currentInviteCode || "------";
   renderMembers(me.members || [], me.member.id);
+  await initPushControls();
 }
+
+let vapidPublicKey = null;
+
+function urlBase64ToUint8Array(base64String) {
+  const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
+  const rawData = atob(base64);
+  const outputArray = new Uint8Array(rawData.length);
+  for (let i = 0; i < rawData.length; i += 1) {
+    outputArray[i] = rawData.charCodeAt(i);
+  }
+  return outputArray;
+}
+
+function setPushUiState({ text, buttonLabel, disabled = false, showTest = false, isSubscribed = false }) {
+  pushStatusTextEl.textContent = text;
+  pushToggleBtn.textContent = buttonLabel;
+  pushToggleBtn.disabled = disabled;
+  pushToggleBtn.className = isSubscribed ? "btn btn-secondary" : "btn btn-primary";
+  pushTestBtn.hidden = !showTest;
+}
+
+async function refreshPushState() {
+  if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
+    setPushUiState({
+      text: "هذا المتصفح لا يدعم إشعارات الخلفية.",
+      buttonLabel: "غير مدعوم",
+      disabled: true,
+    });
+    return;
+  }
+
+  if (!vapidPublicKey) {
+    setPushUiState({
+      text: "الإشعارات غير مفعّلة على الخادم حالياً.",
+      buttonLabel: "غير متاح",
+      disabled: true,
+    });
+    return;
+  }
+
+  if (Notification.permission === "denied") {
+    setPushUiState({
+      text: "تم رفض إذن الإشعارات في المتصفح. يمكنك السماح بها من إعدادات الموقع.",
+      buttonLabel: "الإشعارات مرفوضة",
+      disabled: true,
+    });
+    return;
+  }
+
+  const registration = await navigator.serviceWorker.ready;
+  const sub = await registration.pushManager.getSubscription();
+  if (sub) {
+    setPushUiState({
+      text: "الإشعارات مفعّلة على هذا الجهاز — ستصلك تنبيهات حتى عند إغلاق الموقع.",
+      buttonLabel: "إيقاف الإشعارات",
+      disabled: false,
+      showTest: true,
+      isSubscribed: true,
+    });
+  } else {
+    setPushUiState({
+      text: "فعّل الإشعارات لتصلك تنبيهات فورية عند إضافة طلبات جديدة أو شرائها.",
+      buttonLabel: "تفعيل الإشعارات",
+      disabled: false,
+      showTest: false,
+      isSubscribed: false,
+    });
+  }
+}
+
+async function initPushControls() {
+  try {
+    const keyInfo = await getVapidPublicKey();
+    vapidPublicKey = keyInfo && keyInfo.configured ? keyInfo.public_key : null;
+  } catch {
+    vapidPublicKey = null;
+  }
+  await refreshPushState();
+}
+
+pushToggleBtn.addEventListener("click", async () => {
+  if (!vapidPublicKey) return;
+  pushToggleBtn.disabled = true;
+  try {
+    const registration = await navigator.serviceWorker.ready;
+    const existing = await registration.pushManager.getSubscription();
+    if (existing) {
+      await unsubscribePush(existing.endpoint);
+      await existing.unsubscribe();
+      notify("تم إيقاف الإشعارات على هذا الجهاز");
+    } else {
+      const permission = await Notification.requestPermission();
+      if (permission !== "granted") {
+        await refreshPushState();
+        return;
+      }
+      const sub = await registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(vapidPublicKey),
+      });
+      const json = sub.toJSON();
+      await subscribePush({
+        endpoint: json.endpoint,
+        keys: {
+          p256dh: json.keys.p256dh,
+          auth: json.keys.auth,
+        },
+      });
+      notify("تم تفعيل الإشعارات بنجاح");
+    }
+  } catch (err) {
+    notify(err.message || "تعذر تحديث إعدادات الإشعارات");
+  } finally {
+    await refreshPushState();
+  }
+});
+
+pushTestBtn.addEventListener("click", async () => {
+  pushTestBtn.disabled = true;
+  try {
+    const res = await sendTestPush();
+    if (res && res.sent_count > 0) {
+      notify("تم إرسال الإشعار التجريبي");
+    } else {
+      notify("لا توجد أجهزة مشتركة حالياً");
+    }
+  } catch (err) {
+    notify(err.message || "تعذر إرسال الإشعار التجريبي");
+  } finally {
+    pushTestBtn.disabled = false;
+  }
+});
 
 init();

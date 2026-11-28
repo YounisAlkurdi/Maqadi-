@@ -32,6 +32,17 @@ class Member:
 
 
 @dataclass(frozen=True)
+class PushSubscription:
+    id: str
+    household_id: str
+    member_id: str
+    endpoint: str
+    p256dh: str
+    auth: str
+    created_at: datetime
+
+
+@dataclass(frozen=True)
 class Item:
     id: str
     household_id: str

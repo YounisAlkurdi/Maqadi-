@@ -150,6 +150,34 @@ export async function getItemHistory(limit = 50) {
   return res.data;
 }
 
+export async function getVapidPublicKey() {
+  const res = await apiRequest("/push/vapid-public-key");
+  return res.data;
+}
+
+export async function subscribePush(subscription) {
+  const res = await apiRequest("/push/subscribe", {
+    method: "POST",
+    body: JSON.stringify(subscription),
+  });
+  return res.data;
+}
+
+export async function unsubscribePush(endpoint) {
+  const res = await apiRequest("/push/subscribe", {
+    method: "DELETE",
+    body: JSON.stringify({ endpoint }),
+  });
+  return res.data;
+}
+
+export async function sendTestPush() {
+  const res = await apiRequest("/push/test", {
+    method: "POST",
+  });
+  return res.data;
+}
+
 export async function clearBoughtItems() {
   const res = await apiRequest("/items/clear-bought", {
     method: "POST",

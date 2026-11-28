@@ -184,6 +184,12 @@ class ConfirmPaste:
             saved.append(await self._item_repo.create(new_item))
 
         if saved and self._event_bus is not None:
-            await self._event_bus.publish(household_id, "item.created", {"count": len(saved)})
+            payload: dict[str, object] = {
+                "count": len(saved),
+                "actor_member_id": current_member_id,
+            }
+            if len(saved) == 1:
+                payload["item_name"] = saved[0].name
+            await self._event_bus.publish(household_id, "item.created", payload)
 
         return saved

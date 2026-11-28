@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Literal, Protocol
 
-from app.domain.entities import Household, Item, Member
+from app.domain.entities import Household, Item, Member, PushSubscription
 from app.domain.enums import Category, ItemStatus, Urgency
 
 
@@ -87,3 +87,23 @@ class RateLimiter(Protocol):
 class TicketSigner(Protocol):
     def issue(self, household_id: str, member_id: str) -> str: ...
     def verify_and_consume(self, ticket: str) -> tuple[str, str] | None: ...
+
+
+class PushSubscriptionRepo(Protocol):
+    async def upsert(self, subscription: PushSubscription) -> PushSubscription: ...
+    async def delete_by_endpoint(
+        self, household_id: str, member_id: str, endpoint: str
+    ) -> bool: ...
+    async def delete_by_id(self, subscription_id: str) -> None: ...
+    async def list_by_household(self, household_id: str) -> list[PushSubscription]: ...
+
+
+class PushNotifier(Protocol):
+    async def send(
+        self,
+        subscription: PushSubscription,
+        *,
+        title: str,
+        body: str,
+        url: str = "/list.html",
+    ) -> bool: ...

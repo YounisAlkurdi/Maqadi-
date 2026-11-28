@@ -2,14 +2,14 @@
 
 from datetime import UTC, datetime
 
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.domain.entities import Household, Item, Member
+from app.domain.entities import Household, Item, Member, PushSubscription
 from app.domain.enums import Category, ItemSource, ItemStatus, Urgency
 from app.domain.errors import DuplicateItemError, NotFoundError
-from app.infrastructure.models import HouseholdORM, ItemORM, MemberORM
+from app.infrastructure.models import HouseholdORM, ItemORM, MemberORM, PushSubscriptionORM
 
 
 def _ensure_utc(dt: datetime) -> datetime:
@@ -312,3 +312,76 @@ class SqlItemRepo:
             )
             rows = (await session.execute(stmt)).scalars().all()
             return [_to_item(row) for row in rows]
+
+
+def _to_push_subscription(row: PushSubscriptionORM) -> PushSubscription:
+    return PushSubscription(
+        id=row.id,
+        household_id=row.household_id,
+        member_id=row.member_id,
+        endpoint=row.endpoint,
+        p256dh=row.p256dh,
+        auth=row.auth,
+        created_at=_ensure_utc(row.created_at),
+    )
+
+
+class SqlPushSubscriptionRepo:
+    """SQLAlchemy implementation of PushSubscriptionRepo."""
+
+    def __init__(self, session_factory: async_sessionmaker[AsyncSession]) -> None:
+        self._session_factory = session_factory
+
+    async def upsert(self, subscription: PushSubscription) -> PushSubscription:
+        async with self._session_factory() as session:
+            stmt = select(PushSubscriptionORM).where(
+                PushSubscriptionORM.endpoint == subscription.endpoint
+            )
+            row = (await session.execute(stmt)).scalar_one_or_none()
+            if row is not None:
+                row.household_id = subscription.household_id
+                row.member_id = subscription.member_id
+                row.p256dh = subscription.p256dh
+                row.auth = subscription.auth
+                await session.commit()
+                await session.refresh(row)
+                return _to_push_subscription(row)
+
+            new_row = PushSubscriptionORM(
+                id=subscription.id,
+                household_id=subscription.household_id,
+                member_id=subscription.member_id,
+                endpoint=subscription.endpoint,
+                p256dh=subscription.p256dh,
+                auth=subscription.auth,
+                created_at=_ensure_utc(subscription.created_at),
+            )
+            session.add(new_row)
+            await session.commit()
+            await session.refresh(new_row)
+            return _to_push_subscription(new_row)
+
+    async def delete_by_endpoint(self, household_id: str, member_id: str, endpoint: str) -> bool:
+        async with self._session_factory() as session:
+            stmt = delete(PushSubscriptionORM).where(
+                PushSubscriptionORM.household_id == household_id,
+                PushSubscriptionORM.member_id == member_id,
+                PushSubscriptionORM.endpoint == endpoint,
+            )
+            result = await session.execute(stmt)
+            await session.commit()
+            return int(result.rowcount or 0) > 0
+
+    async def delete_by_id(self, subscription_id: str) -> None:
+        async with self._session_factory() as session:
+            stmt = delete(PushSubscriptionORM).where(PushSubscriptionORM.id == subscription_id)
+            await session.execute(stmt)
+            await session.commit()
+
+    async def list_by_household(self, household_id: str) -> list[PushSubscription]:
+        async with self._session_factory() as session:
+            stmt = select(PushSubscriptionORM).where(
+                PushSubscriptionORM.household_id == household_id
+            )
+            rows = (await session.execute(stmt)).scalars().all()
+            return [_to_push_subscription(row) for row in rows]
