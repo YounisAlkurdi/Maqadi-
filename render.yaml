@@ -1,0 +1,27 @@
+services:
+  - type: web
+    name: maqadi
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    region: frankfurt  # أقرب region لمنطقتك - غيّرها لـ oregon أو singapore حسب ما تحب
+    plan: free
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false          # تحطه يدوياً في Render Dashboard من Supabase
+      - key: TOKEN_PEPPER
+        generateValue: true  # Render يولّده تلقائياً
+      - key: LLM_PROVIDER
+        value: gemini
+      - key: LLM_API_KEY
+        sync: false          # تحطه يدوياً في Render Dashboard
+      - key: LLM_MODEL
+        value: gemini-2.0-flash
+      - key: LLM_TIMEOUT_SECONDS
+        value: "12"
+      - key: MAX_PASTE_CHARS
+        value: "6000"
+      - key: CORS_ORIGINS
+        sync: false          # تحطه بعد ما تعرف رابط Render، مثلاً: https://maqadi.onrender.com
