@@ -22,14 +22,26 @@ from app.application.items import (
     UpdateItem,
 )
 from app.application.paste_import import ConfirmPaste, PreviewPaste
+from app.application.push import (
+    NotifyHousehold,
+    PushEventBus,
+    SubscribePush,
+    UnsubscribePush,
+)
 from app.config import Settings
 from app.infrastructure.clock import SystemClock
 from app.infrastructure.db import create_db_engine, create_session_factory, init_db
 from app.infrastructure.extractors.chain import ChainExtractor
 from app.infrastructure.extractors.llm import LLMItemExtractor
 from app.infrastructure.extractors.rules import RuleBasedExtractor
+from app.infrastructure.push import WebPushNotifier
 from app.infrastructure.rate_limit import InMemoryRateLimiter
-from app.infrastructure.repos import SqlHouseholdRepo, SqlItemRepo, SqlMemberRepo
+from app.infrastructure.repos import (
+    SqlHouseholdRepo,
+    SqlItemRepo,
+    SqlMemberRepo,
+    SqlPushSubscriptionRepo,
+)
 
 
 @dataclass
@@ -37,6 +49,9 @@ class AppContainer:
     household_repo: SqlHouseholdRepo
     member_repo: SqlMemberRepo
     item_repo: SqlItemRepo
+    push_subscription_repo: SqlPushSubscriptionRepo
+    push_notifier: WebPushNotifier
+    vapid_public_key: str
     clock: SystemClock
     rate_limiter: InMemoryRateLimiter
     create_household: CreateHousehold
@@ -52,6 +67,9 @@ class AppContainer:
     list_recent_bought: ListRecentBought
     preview_paste: PreviewPaste
     confirm_paste: ConfirmPaste
+    subscribe_push: SubscribePush
+    unsubscribe_push: UnsubscribePush
+    notify_household: NotifyHousehold
 
 
 def build_container(settings: Settings) -> tuple[AppContainer, object]:
@@ -62,6 +80,13 @@ def build_container(settings: Settings) -> tuple[AppContainer, object]:
     household_repo = SqlHouseholdRepo(session_factory)
     member_repo = SqlMemberRepo(session_factory)
     item_repo = SqlItemRepo(session_factory)
+    push_subscription_repo = SqlPushSubscriptionRepo(session_factory)
+    push_notifier = WebPushNotifier(
+        vapid_private_key=settings.vapid_private_key,
+        vapid_subject=settings.vapid_subject,
+    )
+    notify_household = NotifyHousehold(push_subscription_repo, push_notifier)
+    push_event_bus = PushEventBus(notify_household)
     clock = SystemClock()
     rate_limiter = InMemoryRateLimiter(clock)
     rules_extractor = RuleBasedExtractor()
@@ -81,6 +106,9 @@ def build_container(settings: Settings) -> tuple[AppContainer, object]:
         household_repo=household_repo,
         member_repo=member_repo,
         item_repo=item_repo,
+        push_subscription_repo=push_subscription_repo,
+        push_notifier=push_notifier,
+        vapid_public_key=settings.vapid_public_key.strip(),
         clock=clock,
         rate_limiter=rate_limiter,
         create_household=CreateHousehold(household_repo, member_repo, clock),
@@ -89,15 +117,18 @@ def build_container(settings: Settings) -> tuple[AppContainer, object]:
         get_me=GetMe(member_repo),
         remove_member=RemoveMember(member_repo),
         list_items=ListItems(item_repo),
-        add_item=AddItem(item_repo, clock),
+        add_item=AddItem(item_repo, clock, event_bus=push_event_bus),
         update_item=UpdateItem(item_repo, clock),
-        set_status=SetStatus(item_repo, clock),
+        set_status=SetStatus(item_repo, clock, event_bus=push_event_bus),
         archive_bought=ArchiveBought(item_repo, clock),
         list_recent_bought=ListRecentBought(item_repo),
         preview_paste=PreviewPaste(
             extractor, item_repo, member_repo, max_paste_chars=settings.max_paste_chars
         ),
-        confirm_paste=ConfirmPaste(item_repo, member_repo, clock),
+        confirm_paste=ConfirmPaste(item_repo, member_repo, clock, event_bus=push_event_bus),
+        subscribe_push=SubscribePush(push_subscription_repo, clock),
+        unsubscribe_push=UnsubscribePush(push_subscription_repo),
+        notify_household=notify_household,
     )
     return container, engine
 

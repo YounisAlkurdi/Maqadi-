@@ -137,7 +137,15 @@ class AddItem:
         created = await self._item_repo.create(item)
 
         if self._event_bus is not None:
-            await self._event_bus.publish(household_id, "item.created", {"item_id": created.id})
+            await self._event_bus.publish(
+                household_id,
+                "item.created",
+                {
+                    "item_id": created.id,
+                    "item_name": created.name,
+                    "actor_member_id": member_id,
+                },
+            )
 
         return created
 
@@ -269,7 +277,16 @@ class SetStatus:
         saved = await self._item_repo.update(transitioned)
 
         if self._event_bus is not None:
-            await self._event_bus.publish(household_id, "item.updated", {"item_id": saved.id})
+            await self._event_bus.publish(
+                household_id,
+                "item.updated",
+                {
+                    "item_id": saved.id,
+                    "item_name": saved.name,
+                    "status": saved.status.value,
+                    "actor_member_id": member_id,
+                },
+            )
 
         return saved
 

@@ -197,3 +197,34 @@ class PasteConfirmRequest(BaseModel):
 
 class PasteConfirmResponse(BaseModel):
     items: list[ItemOut]
+
+
+class PushVapidKeyResponse(BaseModel):
+    configured: bool
+    public_key: str | None = None
+
+
+class PushSubscriptionKeys(BaseModel):
+    p256dh: str
+    auth: str
+
+
+class PushSubscribeRequest(BaseModel):
+    endpoint: str
+    keys: PushSubscriptionKeys
+
+
+class PushSubscribeResponse(BaseModel):
+    subscribed: bool
+
+
+class PushUnsubscribeRequest(BaseModel):
+    endpoint: str
+
+
+class PushUnsubscribeResponse(BaseModel):
+    unsubscribed: bool
+
+
+class PushTestResponse(BaseModel):
+    sent_count: int

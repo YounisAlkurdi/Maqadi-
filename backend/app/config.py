@@ -20,6 +20,9 @@ class Settings(BaseSettings):
     llm_timeout_seconds: int = 12
     max_paste_chars: int = 6000
     cors_origins: str = "http://localhost:8000"
+    vapid_public_key: str = ""
+    vapid_private_key: str = ""
+    vapid_subject: str = "mailto:admin@maqadi.app"
 
     @property
     def cors_origin_list(self) -> list[str]:
