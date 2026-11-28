@@ -4,8 +4,6 @@ import {
   removeMember,
   rotateInviteCode,
   sendTestPush,
-  subscribePush,
-  unsubscribePush,
 } from "../api.js";
 import { showToast } from "../components/toast.js";
 import { requireAuth } from "../guard.js";
@@ -38,47 +36,11 @@ const logoutCloseBtn = document.getElementById("logout-dialog-close");
 const logoutCancelBtn = document.getElementById("logout-dialog-cancel");
 const logoutConfirmBtn = document.getElementById("logout-dialog-confirm");
 const pushStatusTextEl = document.getElementById("push-status-text");
-const pushToggleBtn = document.getElementById("push-toggle-btn");
 const pushTestBtn = document.getElementById("push-test-btn");
-const pwaInstallBtn = document.getElementById("pwa-install-btn");
-const pwaInstallHelpEl = document.getElementById("pwa-install-help");
 const toastRoot = document.getElementById("toast-root");
 
 function notify(message) {
   if (toastRoot) showToast(toastRoot, message);
-}
-
-const isStandalone = isStandaloneMode();
-if (isStandalone && pwaInstallBtn) {
-  pwaInstallBtn.hidden = true;
-}
-
-onInstallPromptChange((available) => {
-  if (pwaInstallBtn && !isStandalone) {
-    pwaInstallBtn.hidden = false;
-    if (available && pwaInstallHelpEl) {
-      pwaInstallHelpEl.hidden = true;
-    }
-  }
-});
-
-if (pwaInstallBtn) {
-  pwaInstallBtn.addEventListener("click", async () => {
-    if (hasInstallPrompt()) {
-      const choice = await promptInstall();
-      if (choice && choice.outcome === "accepted") {
-        notify("جاري تثبيت التطبيق…");
-      }
-      return;
-    }
-    if (pwaInstallHelpEl) {
-      const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
-      pwaInstallHelpEl.textContent = isIos
-        ? "على آيفون (Safari): اضغط زر المشاركة في الأسفل ثم اختر «إضافة إلى الشاشة الرئيسية»."
-        : "على أندرويد (Chrome): اضغط قائمة المتصفح (⋮) ثم اختر «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».";
-      pwaInstallHelpEl.hidden = false;
-    }
-  });
 }
 
 let currentInviteCode = "";
@@ -253,122 +215,47 @@ async function init() {
   await initPushControls();
 }
 
-let vapidPublicKey = null;
-
-function urlBase64ToUint8Array(base64String) {
-  const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
-  const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
-  const rawData = atob(base64);
-  const outputArray = new Uint8Array(rawData.length);
-  for (let i = 0; i < rawData.length; i += 1) {
-    outputArray[i] = rawData.charCodeAt(i);
-  }
-  return outputArray;
-}
-
-function setPushUiState({ text, buttonLabel, disabled = false, showTest = false, isSubscribed = false }) {
-  pushStatusTextEl.textContent = text;
-  pushToggleBtn.textContent = buttonLabel;
-  pushToggleBtn.disabled = disabled;
-  pushToggleBtn.className = isSubscribed ? "btn btn-secondary" : "btn btn-primary";
-  pushTestBtn.hidden = !showTest;
-}
-
-async function refreshPushState() {
+async function refreshPushStatus() {
   if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
-    setPushUiState({
-      text: "هذا المتصفح لا يدعم إشعارات الخلفية.",
-      buttonLabel: "غير مدعوم",
-      disabled: true,
-    });
+    pushStatusTextEl.textContent = "هذا المتصفح لا يدعم إشعارات الخلفية.";
+    pushTestBtn.hidden = true;
     return;
   }
 
-  if (!vapidPublicKey) {
-    setPushUiState({
-      text: "الإشعارات غير مفعّلة على الخادم حالياً.",
-      buttonLabel: "غير متاح",
-      disabled: true,
-    });
+  let configured = false;
+  try {
+    const keyInfo = await getVapidPublicKey();
+    configured = Boolean(keyInfo && keyInfo.configured && keyInfo.public_key);
+  } catch {
+    configured = false;
+  }
+
+  if (!configured) {
+    pushStatusTextEl.textContent = "الإشعارات غير مفعّلة على الخادم حالياً.";
+    pushTestBtn.hidden = true;
     return;
   }
 
   if (Notification.permission === "denied") {
-    setPushUiState({
-      text: "تم رفض إذن الإشعارات في المتصفح. يمكنك السماح بها من إعدادات الموقع.",
-      buttonLabel: "الإشعارات مرفوضة",
-      disabled: true,
-    });
+    pushStatusTextEl.textContent = "تم رفض إذن الإشعارات في المتصفح. يمكنك السماح بها من إعدادات الموقع.";
+    pushTestBtn.hidden = true;
     return;
   }
 
   const registration = await navigator.serviceWorker.ready;
   const sub = await registration.pushManager.getSubscription();
   if (sub) {
-    setPushUiState({
-      text: "الإشعارات مفعّلة على هذا الجهاز — ستصلك تنبيهات حتى عند إغلاق الموقع.",
-      buttonLabel: "إيقاف الإشعارات",
-      disabled: false,
-      showTest: true,
-      isSubscribed: true,
-    });
+    pushStatusTextEl.textContent = "الإشعارات مفعّلة تلقائياً على هذا الجهاز — ستصلك تنبيهات حتى عند إغلاق الموقع.";
+    pushTestBtn.hidden = false;
   } else {
-    setPushUiState({
-      text: "فعّل الإشعارات لتصلك تنبيهات فورية عند إضافة طلبات جديدة أو شرائها.",
-      buttonLabel: "تفعيل الإشعارات",
-      disabled: false,
-      showTest: false,
-      isSubscribed: false,
-    });
+    pushStatusTextEl.textContent = "سيتم تفعيل الإشعارات تلقائياً عند السماح بالإذن في المتصفح.";
+    pushTestBtn.hidden = true;
   }
 }
 
 async function initPushControls() {
-  try {
-    const keyInfo = await getVapidPublicKey();
-    vapidPublicKey = keyInfo && keyInfo.configured ? keyInfo.public_key : null;
-  } catch {
-    vapidPublicKey = null;
-  }
-  await refreshPushState();
+  await refreshPushStatus();
 }
-
-pushToggleBtn.addEventListener("click", async () => {
-  if (!vapidPublicKey) return;
-  pushToggleBtn.disabled = true;
-  try {
-    const registration = await navigator.serviceWorker.ready;
-    const existing = await registration.pushManager.getSubscription();
-    if (existing) {
-      await unsubscribePush(existing.endpoint);
-      await existing.unsubscribe();
-      notify("تم إيقاف الإشعارات على هذا الجهاز");
-    } else {
-      const permission = await Notification.requestPermission();
-      if (permission !== "granted") {
-        await refreshPushState();
-        return;
-      }
-      const sub = await registration.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(vapidPublicKey),
-      });
-      const json = sub.toJSON();
-      await subscribePush({
-        endpoint: json.endpoint,
-        keys: {
-          p256dh: json.keys.p256dh,
-          auth: json.keys.auth,
-        },
-      });
-      notify("تم تفعيل الإشعارات بنجاح");
-    }
-  } catch (err) {
-    notify(err.message || "تعذر تحديث إعدادات الإشعارات");
-  } finally {
-    await refreshPushState();
-  }
-});
 
 pushTestBtn.addEventListener("click", async () => {
   pushTestBtn.disabled = true;
