@@ -1,10 +1,12 @@
 {
+  "id": "/",
   "name": "طلبات البيت — مقاضي",
   "short_name": "مقاضي",
   "description": "قائمة مقاضي العائلة المشتركة",
   "start_url": "/list.html",
   "scope": "/",
   "display": "standalone",
+  "orientation": "portrait-primary",
   "dir": "rtl",
   "lang": "ar",
   "theme_color": "#2B7A78",

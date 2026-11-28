@@ -9,6 +9,12 @@ import {
 } from "../api.js";
 import { showToast } from "../components/toast.js";
 import { requireAuth } from "../guard.js";
+import {
+  hasInstallPrompt,
+  isStandaloneMode,
+  onInstallPromptChange,
+  promptInstall,
+} from "../pwa.js";
 import { initShell } from "../shell.js";
 
 const titleEl = document.getElementById("household-title");
@@ -42,32 +48,27 @@ function notify(message) {
   if (toastRoot) showToast(toastRoot, message);
 }
 
-const isStandalone =
-  window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+const isStandalone = isStandaloneMode();
 if (isStandalone && pwaInstallBtn) {
   pwaInstallBtn.hidden = true;
 }
 
-let deferredInstallPrompt = null;
-window.addEventListener("beforeinstallprompt", (event) => {
-  event.preventDefault();
-  deferredInstallPrompt = event;
-  if (pwaInstallBtn && !isStandalone) pwaInstallBtn.hidden = false;
+onInstallPromptChange((available) => {
+  if (pwaInstallBtn && !isStandalone) {
+    pwaInstallBtn.hidden = false;
+    if (available && pwaInstallHelpEl) {
+      pwaInstallHelpEl.hidden = true;
+    }
+  }
 });
-window.addEventListener("appinstalled", () => {
-  deferredInstallPrompt = null;
-  if (pwaInstallBtn) pwaInstallBtn.hidden = true;
-  if (pwaInstallHelpEl) pwaInstallHelpEl.hidden = true;
-});
+
 if (pwaInstallBtn) {
   pwaInstallBtn.addEventListener("click", async () => {
-    if (deferredInstallPrompt) {
-      deferredInstallPrompt.prompt();
-      const choice = await deferredInstallPrompt.userChoice;
+    if (hasInstallPrompt()) {
+      const choice = await promptInstall();
       if (choice && choice.outcome === "accepted") {
         notify("جاري تثبيت التطبيق…");
       }
-      deferredInstallPrompt = null;
       return;
     }
     if (pwaInstallHelpEl) {

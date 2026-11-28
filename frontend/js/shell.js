@@ -1,4 +1,5 @@
 import { clearToken, getMe } from "./api.js";
+import "./pwa.js";
 
 const NAV_ITEMS = [
   { id: "list", href: "list.html", label: "القائمة", icon: "M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2M9 5a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2M9 5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2m-6 9 2 2 4-4" },
@@ -152,10 +153,4 @@ export async function initShell(activePage) {
   }
 
   return meData;
-}
-
-if ("serviceWorker" in navigator) {
-  window.addEventListener("load", () => {
-    navigator.serviceWorker.register("/sw.js").catch(() => {});
-  });
 }
