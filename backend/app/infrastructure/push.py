@@ -5,11 +5,21 @@ import json
 import logging
 from urllib.parse import urlparse
 
+from py_vapid import Vapid
 from pywebpush import WebPushException, webpush
 
 from app.domain.entities import PushSubscription
 
 logger = logging.getLogger(__name__)
+
+
+def _load_vapid(raw_key: str) -> Vapid | None:
+    cleaned = raw_key.replace("\\n", "\n").strip()
+    if not cleaned:
+        return None
+    if "BEGIN " in cleaned:
+        return Vapid.from_pem(cleaned.encode("utf-8"))
+    return Vapid.from_string(private_key=cleaned)
 
 
 class WebPushNotifier:
@@ -22,13 +32,13 @@ class WebPushNotifier:
         vapid_subject: str,
         ttl_seconds: int = 3600,
     ) -> None:
-        self._vapid_private_key = vapid_private_key.replace("\\n", "\n").strip()
+        self._vapid = _load_vapid(vapid_private_key)
         self._vapid_subject = vapid_subject.strip() or "mailto:admin@maqadi.app"
         self._ttl_seconds = ttl_seconds
 
     @property
     def is_configured(self) -> bool:
-        return bool(self._vapid_private_key)
+        return self._vapid is not None
 
     async def send(
         self,
@@ -39,7 +49,7 @@ class WebPushNotifier:
         url: str = "/list.html",
     ) -> bool:
         """Send a push notification. Returns False if the subscription is expired/gone (404/410)."""
-        if not self.is_configured:
+        if self._vapid is None:
             return True
 
         payload = json.dumps(
@@ -64,7 +74,7 @@ class WebPushNotifier:
                 webpush(
                     subscription_info=subscription_info,
                     data=payload,
-                    vapid_private_key=self._vapid_private_key,
+                    vapid_private_key=self._vapid,
                     vapid_claims=claims,
                     ttl=self._ttl_seconds,
                 )
