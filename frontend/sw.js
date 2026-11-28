@@ -1,4 +1,4 @@
-const CACHE_NAME = "maqadi-v2";
+const CACHE_NAME = "maqadi-v3";
 const SHELL_ASSETS = [
   "/",
   "/index.html",
@@ -14,6 +14,8 @@ const SHELL_ASSETS = [
   "/js/guard.js",
   "/js/shell.js",
   "/icons/icon.svg",
+  "/icons/icon-192.png",
+  "/icons/icon-512.png",
   "/manifest.webmanifest",
 ];
 
@@ -72,8 +74,8 @@ self.addEventListener("push", (event) => {
   event.waitUntil(
     self.registration.showNotification(payload.title, {
       body: payload.body,
-      icon: "/icons/icon.svg",
-      badge: "/icons/icon.svg",
+      icon: "/icons/icon-192.png",
+      badge: "/icons/icon-192.png",
       dir: "rtl",
       lang: "ar",
       tag: "maqadi-update",

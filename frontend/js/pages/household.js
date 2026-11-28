@@ -34,6 +34,30 @@ const logoutConfirmBtn = document.getElementById("logout-dialog-confirm");
 const pushStatusTextEl = document.getElementById("push-status-text");
 const pushToggleBtn = document.getElementById("push-toggle-btn");
 const pushTestBtn = document.getElementById("push-test-btn");
+const pwaInstallBtn = document.getElementById("pwa-install-btn");
+
+let deferredInstallPrompt = null;
+window.addEventListener("beforeinstallprompt", (event) => {
+  event.preventDefault();
+  deferredInstallPrompt = event;
+  if (pwaInstallBtn) pwaInstallBtn.hidden = false;
+});
+window.addEventListener("appinstalled", () => {
+  deferredInstallPrompt = null;
+  if (pwaInstallBtn) pwaInstallBtn.hidden = true;
+});
+if (pwaInstallBtn) {
+  pwaInstallBtn.addEventListener("click", async () => {
+    if (!deferredInstallPrompt) return;
+    deferredInstallPrompt.prompt();
+    const choice = await deferredInstallPrompt.userChoice;
+    if (choice && choice.outcome === "accepted") {
+      showToast("جاري تثبيت التطبيق…");
+    }
+    deferredInstallPrompt = null;
+    pwaInstallBtn.hidden = true;
+  });
+}
 
 let currentInviteCode = "";
 let currentMembers = [];
