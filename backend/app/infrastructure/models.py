@@ -63,11 +63,14 @@ class ItemORM(Base):
     archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     __table_args__ = (
+        # Partial unique index: only one open (non-archived) item per normalized name per household.
+        # sqlite_where / postgresql_where lets each dialect use its own partial-index syntax.
         Index(
             "ix_items_open_unique",
             "household_id",
             "name_normalized",
             unique=True,
             sqlite_where=text("status = 'open' AND archived_at IS NULL"),
+            postgresql_where=text("status = 'open' AND archived_at IS NULL"),
         ),
     )
