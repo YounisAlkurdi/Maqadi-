@@ -21,8 +21,18 @@ def _configure_sqlite_pragmas(dbapi_connection: Any, _connection_record: Any) ->
     cursor.close()
 
 
+def _normalize_database_url(database_url: str) -> str:
+    """Ensure PostgreSQL URLs use the asyncpg driver for async SQLAlchemy."""
+    if database_url.startswith("postgres://"):
+        return database_url.replace("postgres://", "postgresql+asyncpg://", 1)
+    if database_url.startswith("postgresql://"):
+        return database_url.replace("postgresql://", "postgresql+asyncpg://", 1)
+    return database_url
+
+
 def create_db_engine(database_url: str) -> AsyncEngine:
     """Create an async SQLAlchemy engine for SQLite or PostgreSQL."""
+    database_url = _normalize_database_url(database_url)
     if database_url.startswith("sqlite"):
         engine = create_async_engine(database_url, echo=False)
         event.listen(engine.sync_engine, "connect", _configure_sqlite_pragmas)
