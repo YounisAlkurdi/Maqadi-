@@ -179,3 +179,74 @@ def test_items_history_and_household_isolation(client: TestClient) -> None:
     hh2_hist = client.get("/api/v1/items/history?limit=50", headers=_auth(hh2["token"]))
     assert hh2_hist.status_code == 200
     assert hh2_hist.json()["items"] == []
+
+
+def test_suggestions_new_household_returns_defaults(client: TestClient) -> None:
+    """New household with no history gets default Arabic suggestions."""
+    hh = _create_household(client, "بيت جديد", "أحمد")
+
+    res = client.get("/api/v1/items/suggestions", headers=_auth(hh["token"]))
+    assert res.status_code == 200
+    suggestions = res.json()
+    assert isinstance(suggestions, list)
+    assert len(suggestions) > 0
+    assert "حليب" in suggestions
+
+
+def test_suggestions_ordered_by_frequency(client: TestClient) -> None:
+    """Suggestions from history are ordered by purchase frequency."""
+    hh = _create_household(client, "بيت الاقتراح", "سارة")
+    token = hh["token"]
+
+    def buy(name: str) -> None:
+        item = client.post(
+            "/api/v1/items",
+            json={"name": name, "category": "other"},
+            headers=_auth(token),
+        ).json()
+        client.post(
+            f"/api/v1/items/{item['id']}/status",
+            json={"status": "bought"},
+            headers=_auth(token),
+        )
+
+    buy("أرز")
+    buy("أرز")
+    buy("زيت")
+
+    res = client.get("/api/v1/items/suggestions", headers=_auth(token))
+    assert res.status_code == 200
+    suggestions = res.json()
+    assert "أرز" in suggestions
+    assert "زيت" in suggestions
+    assert suggestions.index("أرز") < suggestions.index("زيت")
+
+
+def test_suggestions_household_isolation(client: TestClient) -> None:
+    """Each household sees only its own suggestions."""
+    hh1 = _create_household(client, "بيت 1", "خالد")
+    hh2 = _create_household(client, "بيت 2", "نورة")
+
+    item = client.post(
+        "/api/v1/items",
+        json={"name": "كاتشب فريد", "category": "other"},
+        headers=_auth(hh1["token"]),
+    ).json()
+    client.post(
+        f"/api/v1/items/{item['id']}/status",
+        json={"status": "bought"},
+        headers=_auth(hh1["token"]),
+    )
+
+    res = client.get("/api/v1/items/suggestions", headers=_auth(hh2["token"]))
+    assert res.status_code == 200
+    assert "كاتشب فريد" not in res.json()
+
+
+def test_suggestions_limit_param(client: TestClient) -> None:
+    """limit query param is respected."""
+    hh = _create_household(client, "بيت الحد", "ليلى")
+
+    res = client.get("/api/v1/items/suggestions?limit=5", headers=_auth(hh["token"]))
+    assert res.status_code == 200
+    assert len(res.json()) <= 5
