@@ -7,7 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.domain.entities import Household, Item, Member, PushSubscription
-from app.domain.enums import Category, ItemSource, ItemStatus, Urgency
+from app.domain.enums import Category, ItemSource, ItemStatus, MemberRole, Urgency
 from app.domain.errors import DuplicateItemError, NotFoundError
 from app.infrastructure.models import HouseholdORM, ItemORM, MemberORM, PushSubscriptionORM
 
@@ -39,6 +39,7 @@ def _to_member(row: MemberORM) -> Member:
         color=row.color,
         token_hash=row.token_hash,
         created_at=_ensure_utc(row.created_at),
+        role=MemberRole(row.role),
     )
 
 
@@ -117,6 +118,7 @@ class SqlMemberRepo:
             display_name=member.display_name,
             color=member.color,
             token_hash=member.token_hash,
+            role=member.role.value,
             created_at=_ensure_utc(member.created_at),
         )
         async with self._session_factory() as session:

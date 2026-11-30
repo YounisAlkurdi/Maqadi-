@@ -35,6 +35,7 @@ def test_create_household_and_get_me(client: TestClient) -> None:
     assert data["member_token"]
     assert data["household"]["name"] == "بيت أبو أحمد"
     assert data["member"]["display_name"] == "أمي"
+    assert data["member"]["role"] == "admin"
 
     me_res = client.get(
         "/api/v1/me",
@@ -81,6 +82,15 @@ def test_join_rotate_and_household_isolation(client: TestClient) -> None:
     assert join_res.status_code == 200
     joined = join_res.json()
     assert joined["household"]["id"] == hh1["household"]["id"]
+    assert joined["member"]["role"] == "member"
+
+    # Non-admin member cannot rotate invite code -> 403
+    non_admin_rot = client.post(
+        "/api/v1/households/invite/rotate",
+        headers={"Authorization": f"Bearer {joined['member_token']}"},
+    )
+    assert non_admin_rot.status_code == 403
+    assert non_admin_rot.json()["error"]["code"] == "forbidden"
 
     # Household isolation: hh2 member only sees hh2 members
     me2 = client.get(
@@ -198,6 +208,14 @@ def test_rejoin_existing_member_and_remove_member_isolation(client: TestClient) 
             "color": MEMBER_COLORS[2],
         },
     ).json()
+
+    # Non-admin member cannot remove another member -> 403
+    non_admin_del = client.delete(
+        f"/api/v1/households/members/{hh1['member']['id']}",
+        headers={"Authorization": f"Bearer {joined['member_token']}"},
+    )
+    assert non_admin_del.status_code == 403
+    assert non_admin_del.json()["error"]["code"] == "forbidden"
 
     # Cannot remove self -> 422
     self_del = client.delete(

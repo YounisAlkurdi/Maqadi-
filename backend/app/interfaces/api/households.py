@@ -64,8 +64,11 @@ async def rotate_invite_code(
     auth: AuthDep,
     container: ContainerDep,
 ) -> RotateInviteResponse:
-    _, household = auth
-    new_code = await container.rotate_invite_code.execute(household_id=household.id)
+    member, household = auth
+    new_code = await container.rotate_invite_code.execute(
+        household_id=household.id,
+        actor=member,
+    )
     return RotateInviteResponse(invite_code=new_code)
 
 
@@ -92,6 +95,6 @@ async def remove_member(
     member, household = auth
     await container.remove_member.execute(
         household_id=household.id,
-        actor_member_id=member.id,
+        actor=member,
         target_member_id=member_id,
     )

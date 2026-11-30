@@ -3,6 +3,11 @@
 from enum import StrEnum
 
 
+class MemberRole(StrEnum):
+    ADMIN = "admin"
+    MEMBER = "member"
+
+
 class ItemStatus(StrEnum):
     OPEN = "open"
     BOUGHT = "bought"

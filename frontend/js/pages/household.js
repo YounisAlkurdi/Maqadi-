@@ -40,6 +40,7 @@ function notify(message) {
 let currentInviteCode = "";
 let currentMembers = [];
 let currentActorId = "";
+let currentIsAdmin = false;
 let pendingRemoveMember = null;
 
 function openRemoveDialog(member) {
@@ -57,9 +58,10 @@ function closeRemoveDialog() {
   pendingRemoveMember = null;
 }
 
-function renderMembers(members, currentMemberId) {
+function renderMembers(members, currentMemberId, isAdmin = currentIsAdmin) {
   currentMembers = members;
   currentActorId = currentMemberId;
+  currentIsAdmin = isAdmin;
   subtitleEl.textContent = `${members.length} أعضاء في البيت`;
   membersListEl.replaceChildren();
   for (const member of members) {
@@ -77,12 +79,19 @@ function renderMembers(members, currentMemberId) {
     li.appendChild(dot);
     li.appendChild(name);
 
+    if (member.role === "admin") {
+      const adminBadge = document.createElement("span");
+      adminBadge.className = "badge-muted";
+      adminBadge.textContent = "مدير البيت";
+      li.appendChild(adminBadge);
+    }
+
     if (member.id === currentMemberId) {
       const badge = document.createElement("span");
       badge.className = "badge-muted";
       badge.textContent = "أنت";
       li.appendChild(badge);
-    } else {
+    } else if (isAdmin) {
       const removeBtn = document.createElement("button");
       removeBtn.type = "button";
       removeBtn.className = "btn btn-text member-remove-btn";
@@ -205,7 +214,9 @@ async function init() {
 
   currentInviteCode = me.household.invite_code || "";
   inviteCodeEl.textContent = currentInviteCode || "------";
-  renderMembers(me.members || [], me.member.id);
+  currentIsAdmin = me.member.role === "admin";
+  rotateInviteBtn.hidden = !currentIsAdmin;
+  renderMembers(me.members || [], me.member.id, currentIsAdmin);
   await initPushControls();
 }
 
