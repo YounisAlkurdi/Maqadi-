@@ -11,8 +11,8 @@ from app.application.households import (
     RotateInviteCode,
     hash_token,
 )
-from app.domain.enums import MEMBER_COLORS
-from app.domain.errors import NotFoundError, RateLimitedError, ValidationError
+from app.domain.enums import MEMBER_COLORS, MemberRole
+from app.domain.errors import ForbiddenError, NotFoundError, RateLimitedError, ValidationError
 from app.infrastructure.rate_limit import InMemoryRateLimiter
 from tests.unit.fakes import FakeClock, FakeEventBus, FakeHouseholdRepo, FakeMemberRepo
 
@@ -31,6 +31,7 @@ async def test_create_household_stores_hashed_token_and_unambiguous_code() -> No
 
     assert res.household.name == "بيت أبو أحمد"
     assert res.member.display_name == "أمي"
+    assert res.member.role == MemberRole.ADMIN
     assert len(res.invite_code) == 8
     assert all(ch in INVITE_CODE_ALPHABET for ch in res.invite_code)
     assert res.member.token_hash == hash_token(res.member_token)
@@ -75,6 +76,7 @@ async def test_join_household_normalizes_code_and_publishes_event() -> None:
 
     assert joined.household.id == created.household.id
     assert joined.member.display_name == "يونس"
+    assert joined.member.role == MemberRole.MEMBER
     assert len(bus.events) == 1
     assert bus.events[0][1] == "member.joined"
 
@@ -152,11 +154,46 @@ async def test_rotate_invite_code_invalidates_old_code() -> None:
         display_name="أمي",
         color=MEMBER_COLORS[0],
     )
-    new_code = await RotateInviteCode(hh_repo).execute(household_id=created.household.id)
+    new_code = await RotateInviteCode(hh_repo).execute(
+        household_id=created.household.id,
+        actor=created.member,
+    )
 
     assert new_code != created.invite_code
     assert await hh_repo.get_by_invite_code(created.invite_code) is None
     assert await hh_repo.get_by_invite_code(new_code) is not None
+
+
+async def test_non_admin_cannot_rotate_invite_code_or_remove_member() -> None:
+    hh_repo = FakeHouseholdRepo()
+    mem_repo = FakeMemberRepo()
+    clock = FakeClock()
+    limiter = InMemoryRateLimiter(clock)
+
+    created = await CreateHousehold(hh_repo, mem_repo, clock).execute(
+        household_name="بيت أبو أحمد",
+        display_name="أمي",
+        color=MEMBER_COLORS[0],
+    )
+    joined = await JoinHousehold(hh_repo, mem_repo, limiter, clock).execute(
+        invite_code=created.invite_code,
+        display_name="يونس",
+        color=MEMBER_COLORS[1],
+        client_ip="127.0.0.1",
+    )
+
+    with pytest.raises(ForbiddenError):
+        await RotateInviteCode(hh_repo).execute(
+            household_id=created.household.id,
+            actor=joined.member,
+        )
+
+    with pytest.raises(ForbiddenError):
+        await RemoveMember(mem_repo).execute(
+            household_id=created.household.id,
+            actor=joined.member,
+            target_member_id=created.member.id,
+        )
 
 
 async def test_join_with_existing_display_name_rejoins_same_member() -> None:
@@ -213,7 +250,7 @@ async def test_remove_member_validates_self_and_cross_household() -> None:
     with pytest.raises(ValidationError) as self_err:
         await remove_uc.execute(
             household_id=hh1.household.id,
-            actor_member_id=hh1.member.id,
+            actor=hh1.member,
             target_member_id=hh1.member.id,
         )
     assert self_err.value.code == "cannot_remove_self"
@@ -221,13 +258,13 @@ async def test_remove_member_validates_self_and_cross_household() -> None:
     with pytest.raises(NotFoundError):
         await remove_uc.execute(
             household_id=hh2.household.id,
-            actor_member_id=hh2.member.id,
+            actor=hh2.member,
             target_member_id=joined.member.id,
         )
 
     await remove_uc.execute(
         household_id=hh1.household.id,
-        actor_member_id=hh1.member.id,
+        actor=hh1.member,
         target_member_id=joined.member.id,
     )
     assert await mem_repo.get_by_id(joined.member.id) is None

@@ -6,8 +6,8 @@ import uuid
 from dataclasses import dataclass
 
 from app.domain.entities import Household, Member
-from app.domain.enums import MEMBER_COLORS
-from app.domain.errors import NotFoundError, ValidationError
+from app.domain.enums import MEMBER_COLORS, MemberRole
+from app.domain.errors import ForbiddenError, NotFoundError, ValidationError
 from app.domain.normalize import normalize_ar
 from app.domain.ports import Clock, EventBus, HouseholdRepo, MemberRepo, RateLimiter
 
@@ -119,6 +119,7 @@ class CreateHousehold:
             color=clean_color,
             token_hash=hash_token(raw_token),
             created_at=now,
+            role=MemberRole.ADMIN,
         )
         created_member = await self._member_repo.create(member)
         return CreateHouseholdResult(
@@ -208,6 +209,7 @@ class JoinHousehold:
             color=clean_color,
             token_hash=hash_token(raw_token),
             created_at=now,
+            role=MemberRole.MEMBER,
         )
         created_member = await self._member_repo.create(member)
 
@@ -231,7 +233,9 @@ class RotateInviteCode:
     def __init__(self, household_repo: HouseholdRepo) -> None:
         self._household_repo = household_repo
 
-    async def execute(self, *, household_id: str) -> str:
+    async def execute(self, *, household_id: str, actor: Member) -> str:
+        if actor.role != MemberRole.ADMIN:
+            raise ForbiddenError("فقط مدير البيت يمكنه تجديد رمز الدعوة")
         for _ in range(10):
             candidate = generate_invite_code()
             if await self._household_repo.get_by_invite_code(candidate) is None:
@@ -257,14 +261,26 @@ class RemoveMember:
     def __init__(self, member_repo: MemberRepo) -> None:
         self._member_repo = member_repo
 
-    async def execute(
-        self, *, household_id: str, actor_member_id: str, target_member_id: str
-    ) -> None:
-        if target_member_id == actor_member_id:
+    async def execute(self, *, household_id: str, actor: Member, target_member_id: str) -> None:
+        if actor.role != MemberRole.ADMIN:
+            raise ForbiddenError("فقط مدير البيت يمكنه إزالة الأعضاء")
+        if target_member_id == actor.id:
             raise ValidationError(
                 "لا يمكنك إزالة نفسك من العائلة",
                 code="cannot_remove_self",
             )
         deleted = await self._member_repo.delete(household_id, target_member_id)
+        if not deleted:
+            raise NotFoundError("Member not found")
+
+
+class DeleteSelf:
+    """Allow a member to permanently delete their own account and all associated data."""
+
+    def __init__(self, member_repo: MemberRepo) -> None:
+        self._member_repo = member_repo
+
+    async def execute(self, *, household_id: str, member_id: str) -> None:
+        deleted = await self._member_repo.delete(household_id, member_id)
         if not deleted:
             raise NotFoundError("Member not found")

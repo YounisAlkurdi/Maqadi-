@@ -5,7 +5,7 @@ from datetime import datetime
 from pydantic import BaseModel
 
 from app.domain.entities import Household, Item, Member
-from app.domain.enums import Category, ItemSource, ItemStatus, Urgency
+from app.domain.enums import Category, ItemSource, ItemStatus, MemberRole, Urgency
 
 
 class ErrorDetail(BaseModel):
@@ -39,6 +39,7 @@ class MemberOut(BaseModel):
     household_id: str
     display_name: str
     color: str
+    role: MemberRole
     created_at: datetime
 
     @classmethod
@@ -48,6 +49,7 @@ class MemberOut(BaseModel):
             household_id=member.household_id,
             display_name=member.display_name,
             color=member.color,
+            role=member.role,
             created_at=member.created_at,
         )
 

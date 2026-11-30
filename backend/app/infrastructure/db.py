@@ -2,7 +2,7 @@
 
 from typing import Any
 
-from sqlalchemy import event
+from sqlalchemy import event, inspect, text
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -58,3 +58,20 @@ async def init_db(engine: AsyncEngine) -> None:
     """Create all database tables and indexes if they do not exist."""
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+        columns = await conn.run_sync(
+            lambda sync_conn: {col["name"] for col in inspect(sync_conn).get_columns("members")}
+        )
+        if "role" not in columns:
+            await conn.execute(
+                text("ALTER TABLE members ADD COLUMN role VARCHAR(16) NOT NULL DEFAULT 'member'")
+            )
+            await conn.execute(
+                text(
+                    "UPDATE members SET role = 'admin' "
+                    "WHERE id = ("
+                    "SELECT m2.id FROM members m2 "
+                    "WHERE m2.household_id = members.household_id "
+                    "ORDER BY m2.created_at ASC, m2.id ASC LIMIT 1"
+                    ")"
+                )
+            )

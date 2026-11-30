@@ -185,3 +185,7 @@ export async function clearBoughtItems() {
   });
   return res.data;
 }
+
+export async function deleteMe() {
+  await apiRequest("/me", { method: "DELETE" });
+}

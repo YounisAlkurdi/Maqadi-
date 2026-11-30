@@ -64,8 +64,11 @@ async def rotate_invite_code(
     auth: AuthDep,
     container: ContainerDep,
 ) -> RotateInviteResponse:
-    _, household = auth
-    new_code = await container.rotate_invite_code.execute(household_id=household.id)
+    member, household = auth
+    new_code = await container.rotate_invite_code.execute(
+        household_id=household.id,
+        actor=member,
+    )
     return RotateInviteResponse(invite_code=new_code)
 
 
@@ -92,6 +95,19 @@ async def remove_member(
     member, household = auth
     await container.remove_member.execute(
         household_id=household.id,
-        actor_member_id=member.id,
+        actor=member,
         target_member_id=member_id,
+    )
+
+
+@router.delete("/me", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_my_account(
+    auth: AuthDep,
+    container: ContainerDep,
+) -> None:
+    """Permanently delete the authenticated member's account and all their data."""
+    member, household = auth
+    await container.delete_self.execute(
+        household_id=household.id,
+        member_id=member.id,
     )

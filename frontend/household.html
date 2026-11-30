@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8">
@@ -11,9 +11,10 @@
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
   <title>طلبات البيت — البيت</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600&display=swap" rel="stylesheet">
+
+
+
+  <link rel="stylesheet" href="css/fonts.css">
   <link rel="stylesheet" href="css/tokens.css">
   <link rel="stylesheet" href="css/base.css">
   <link rel="stylesheet" href="css/components.css">
@@ -61,6 +62,10 @@
           <div>
             <button type="button" id="logout-btn" class="btn btn-text btn-danger-text">تسجيل الخروج</button>
           </div>
+          <div style="margin-block-start: var(--space-4);">
+            <button type="button" id="delete-account-btn" class="btn btn-text btn-danger-text">حذف حسابي وبياناتي</button>
+          </div>
+          <p style="margin-block-start: var(--space-3);"><a href="privacy.html" target="_blank" rel="noopener noreferrer" style="color: var(--color-text-muted); font-size: var(--text-secondary);">سياسة الخصوصية</a></p>
         </section>
       </div>
     </main>
@@ -102,6 +107,24 @@
         <div class="dialog-actions-end">
           <button type="button" id="logout-dialog-cancel" class="btn btn-secondary">إلغاء</button>
           <button type="button" id="logout-dialog-confirm" class="btn btn-danger">تسجيل الخروج</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="delete-account-backdrop" class="dialog-backdrop" hidden>
+    <div class="card dialog-card" role="dialog" aria-modal="true" aria-labelledby="delete-account-dialog-title">
+      <div class="dialog-header">
+        <h2 id="delete-account-dialog-title" class="dialog-title">حذف الحساب والبيانات</h2>
+        <button type="button" id="delete-account-dialog-close" class="btn btn-text" aria-label="إغلاق">✕</button>
+      </div>
+      <p class="page-subtitle">سيُحذَف حسابك وجميع بياناتك نهائياً ولا يمكن التراجع عن ذلك.</p>
+      <div id="delete-account-dialog-error" class="alert-error" role="alert" hidden></div>
+      <div class="dialog-actions">
+        <span></span>
+        <div class="dialog-actions-end">
+          <button type="button" id="delete-account-dialog-cancel" class="btn btn-secondary">إلغاء</button>
+          <button type="button" id="delete-account-dialog-confirm" class="btn btn-danger">نعم، احذف حسابي</button>
         </div>
       </div>
     </div>

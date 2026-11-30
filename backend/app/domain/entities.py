@@ -3,7 +3,7 @@
 from dataclasses import dataclass, replace
 from datetime import datetime
 
-from app.domain.enums import Category, ItemSource, ItemStatus, Urgency
+from app.domain.enums import Category, ItemSource, ItemStatus, MemberRole, Urgency
 from app.domain.errors import InvalidTransitionError
 
 VALID_STATUS_TRANSITIONS: dict[ItemStatus, frozenset[ItemStatus]] = {
@@ -29,6 +29,7 @@ class Member:
     color: str
     token_hash: str
     created_at: datetime
+    role: MemberRole = MemberRole.MEMBER
 
 
 @dataclass(frozen=True)

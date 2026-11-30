@@ -8,6 +8,7 @@ from fastapi import FastAPI
 
 from app.application.households import (
     CreateHousehold,
+    DeleteSelf,
     GetMe,
     JoinHousehold,
     RemoveMember,
@@ -59,6 +60,7 @@ class AppContainer:
     rotate_invite_code: RotateInviteCode
     get_me: GetMe
     remove_member: RemoveMember
+    delete_self: DeleteSelf
     list_items: ListItems
     add_item: AddItem
     update_item: UpdateItem
@@ -116,6 +118,7 @@ def build_container(settings: Settings) -> tuple[AppContainer, object]:
         rotate_invite_code=RotateInviteCode(household_repo),
         get_me=GetMe(member_repo),
         remove_member=RemoveMember(member_repo),
+        delete_self=DeleteSelf(member_repo),
         list_items=ListItems(item_repo),
         add_item=AddItem(item_repo, clock, event_bus=push_event_bus),
         update_item=UpdateItem(item_repo, clock),
