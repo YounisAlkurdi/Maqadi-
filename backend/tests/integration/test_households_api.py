@@ -243,3 +243,54 @@ def test_rejoin_existing_member_and_remove_member_isolation(client: TestClient) 
         headers={"Authorization": f"Bearer {joined['member_token']}"},
     )
     assert removed_me.status_code == 401
+
+
+def test_member_can_delete_own_account(client: TestClient) -> None:
+    """Member can delete their own account via DELETE /me; token is then invalidated."""
+    hh = client.post(
+        "/api/v1/households",
+        json={
+            "household_name": "بيت الحذف",
+            "display_name": "صاحب الحساب",
+            "color": MEMBER_COLORS[0],
+        },
+    ).json()
+    token = hh["member_token"]
+
+    # Delete own account -> 204
+    res = client.delete("/api/v1/me", headers={"Authorization": f"Bearer {token}"})
+    assert res.status_code == 204
+
+    # Token is now invalid -> 401
+    me = client.get("/api/v1/me", headers={"Authorization": f"Bearer {token}"})
+    assert me.status_code == 401
+
+
+def test_delete_me_household_isolation(client: TestClient) -> None:
+    """DELETE /me only deletes the authenticated member, not others."""
+    hh = client.post(
+        "/api/v1/households",
+        json={
+            "household_name": "بيت مشترك",
+            "display_name": "المدير",
+            "color": MEMBER_COLORS[0],
+        },
+    ).json()
+    joined = client.post(
+        "/api/v1/households/join",
+        json={
+            "invite_code": hh["invite_code"],
+            "display_name": "الضيف",
+            "color": MEMBER_COLORS[1],
+        },
+    ).json()
+
+    # Joined member deletes themselves
+    res = client.delete("/api/v1/me", headers={"Authorization": f"Bearer {joined['member_token']}"})
+    assert res.status_code == 204
+
+    # Admin (hh founder) can still access
+    admin_me = client.get("/api/v1/me", headers={"Authorization": f"Bearer {hh['member_token']}"})
+    assert admin_me.status_code == 200
+    member_ids = [m["id"] for m in admin_me.json()["members"]]
+    assert joined["member"]["id"] not in member_ids

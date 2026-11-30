@@ -272,3 +272,15 @@ class RemoveMember:
         deleted = await self._member_repo.delete(household_id, target_member_id)
         if not deleted:
             raise NotFoundError("Member not found")
+
+
+class DeleteSelf:
+    """Allow a member to permanently delete their own account and all associated data."""
+
+    def __init__(self, member_repo: MemberRepo) -> None:
+        self._member_repo = member_repo
+
+    async def execute(self, *, household_id: str, member_id: str) -> None:
+        deleted = await self._member_repo.delete(household_id, member_id)
+        if not deleted:
+            raise NotFoundError("Member not found")

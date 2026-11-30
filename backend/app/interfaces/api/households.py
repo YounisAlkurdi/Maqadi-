@@ -98,3 +98,16 @@ async def remove_member(
         actor=member,
         target_member_id=member_id,
     )
+
+
+@router.delete("/me", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_my_account(
+    auth: AuthDep,
+    container: ContainerDep,
+) -> None:
+    """Permanently delete the authenticated member's account and all their data."""
+    member, household = auth
+    await container.delete_self.execute(
+        household_id=household.id,
+        member_id=member.id,
+    )

@@ -1,5 +1,6 @@
 import {
   clearToken,
+  deleteMe,
   getVapidPublicKey,
   removeMember,
   rotateInviteCode,
@@ -17,6 +18,12 @@ const copyInviteBtn = document.getElementById("copy-invite-btn");
 const rotateInviteBtn = document.getElementById("rotate-invite-btn");
 const membersListEl = document.getElementById("members-list");
 const logoutBtn = document.getElementById("logout-btn");
+const deleteAccountBtn = document.getElementById("delete-account-btn");
+const deleteAccountBackdrop = document.getElementById("delete-account-backdrop");
+const deleteAccountDialogClose = document.getElementById("delete-account-dialog-close");
+const deleteAccountDialogCancel = document.getElementById("delete-account-dialog-cancel");
+const deleteAccountDialogConfirm = document.getElementById("delete-account-dialog-confirm");
+const deleteAccountDialogError = document.getElementById("delete-account-dialog-error");
 const removeBackdrop = document.getElementById("remove-dialog-backdrop");
 const removeMessageEl = document.getElementById("remove-dialog-message");
 const removeErrorEl = document.getElementById("remove-dialog-error");
@@ -176,6 +183,42 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
     if (!removeBackdrop.hidden) closeRemoveDialog();
     if (!logoutBackdrop.hidden) closeLogoutDialog();
+    if (!deleteAccountBackdrop.hidden) closeDeleteAccountDialog();
+  }
+});
+
+function openDeleteAccountDialog() {
+  deleteAccountDialogError.hidden = true;
+  deleteAccountDialogConfirm.disabled = false;
+  deleteAccountDialogConfirm.textContent = "نعم، احذف حسابي";
+  deleteAccountBackdrop.hidden = false;
+  deleteAccountDialogCancel.focus();
+}
+
+function closeDeleteAccountDialog() {
+  deleteAccountBackdrop.hidden = true;
+}
+
+deleteAccountBtn.addEventListener("click", openDeleteAccountDialog);
+deleteAccountDialogClose.addEventListener("click", closeDeleteAccountDialog);
+deleteAccountDialogCancel.addEventListener("click", closeDeleteAccountDialog);
+deleteAccountBackdrop.addEventListener("click", (e) => {
+  if (e.target === deleteAccountBackdrop) closeDeleteAccountDialog();
+});
+
+deleteAccountDialogConfirm.addEventListener("click", async () => {
+  deleteAccountDialogError.hidden = true;
+  deleteAccountDialogConfirm.disabled = true;
+  deleteAccountDialogConfirm.textContent = "جاري الحذف…";
+  try {
+    await deleteMe();
+    clearToken();
+    window.location.href = "index.html";
+  } catch (err) {
+    deleteAccountDialogError.textContent = err.message || "تعذر حذف الحساب، حاول مجدداً";
+    deleteAccountDialogError.hidden = false;
+    deleteAccountDialogConfirm.disabled = false;
+    deleteAccountDialogConfirm.textContent = "نعم، احذف حسابي";
   }
 });
 
