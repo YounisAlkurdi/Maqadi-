@@ -37,6 +37,7 @@ const logoutMessageEl = document.getElementById("logout-dialog-message");
 const logoutRecoverySection = document.getElementById("logout-recovery-section");
 const logoutRecoveryCodeEl = document.getElementById("logout-recovery-code");
 const logoutCopyRecoveryBtn = document.getElementById("logout-copy-recovery");
+const logoutRegenRecoveryBtn = document.getElementById("logout-regen-recovery");
 const logoutRecoveryAck = document.getElementById("logout-recovery-ack");
 const logoutCloseBtn = document.getElementById("logout-dialog-close");
 const logoutCancelBtn = document.getElementById("logout-dialog-cancel");
@@ -193,6 +194,36 @@ function setRecoveryCodeStatus(text, isKey = false) {
   }
 }
 
+async function generateAndStoreRecoveryKey() {
+  setRecoveryCodeStatus("جاري التوليد…", false);
+  logoutCopyRecoveryBtn.disabled = true;
+  logoutRegenRecoveryBtn.disabled = true;
+  recoveryKeyCopied = false;
+  updateLogoutConfirmState();
+
+  try {
+    const res = await rotateRecoveryKey();
+    currentRecoveryKey = res.recovery_key || "";
+    if (currentRecoveryKey) {
+      sessionStorage.setItem(RECOVERY_CACHE_KEY, currentRecoveryKey);
+      setRecoveryCodeStatus(currentRecoveryKey, true);
+      logoutCopyRecoveryBtn.disabled = false;
+    } else {
+      setRecoveryCodeStatus("تعذر توليد المفتاح", false);
+    }
+  } catch (err) {
+    if (err && err.status === 401) {
+      sessionStorage.removeItem(RECOVERY_CACHE_KEY);
+      clearToken();
+      window.location.replace("index.html");
+      return;
+    }
+    setRecoveryCodeStatus("تعذر توليد المفتاح", false);
+  } finally {
+    logoutRegenRecoveryBtn.disabled = false;
+  }
+}
+
 async function openLogoutDialog() {
   const adminCount = currentMembers.filter((m) => m.role === "admin").length;
   const soleAdminWithOthers = currentIsAdmin && adminCount <= 1 && currentMembers.length > 1;
@@ -224,29 +255,10 @@ async function openLogoutDialog() {
     return;
   }
 
-  setRecoveryCodeStatus("جاري التوليد…", false);
-  logoutCopyRecoveryBtn.disabled = true;
-
-  try {
-    const res = await rotateRecoveryKey();
-    currentRecoveryKey = res.recovery_key || "";
-    if (currentRecoveryKey) {
-      sessionStorage.setItem(RECOVERY_CACHE_KEY, currentRecoveryKey);
-      setRecoveryCodeStatus(currentRecoveryKey, true);
-      logoutCopyRecoveryBtn.disabled = false;
-    } else {
-      setRecoveryCodeStatus("تعذر توليد المفتاح", false);
-    }
-  } catch (err) {
-    if (err && err.status === 401) {
-      sessionStorage.removeItem(RECOVERY_CACHE_KEY);
-      clearToken();
-      window.location.replace("index.html");
-      return;
-    }
-    setRecoveryCodeStatus("تعذر توليد المفتاح", false);
-  }
+  await generateAndStoreRecoveryKey();
 }
+
+logoutRegenRecoveryBtn.addEventListener("click", generateAndStoreRecoveryKey);
 
 logoutCopyRecoveryBtn.addEventListener("click", async () => {
   if (!currentRecoveryKey) return;

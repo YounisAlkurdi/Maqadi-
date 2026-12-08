@@ -462,8 +462,7 @@
 }
 
 .item-timing {
-  flex-basis: 100%;
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: var(--space-1);
   font-size: 0.78rem;

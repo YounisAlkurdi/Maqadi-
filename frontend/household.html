@@ -101,7 +101,10 @@
       <div id="logout-recovery-section">
         <div class="invite-code-box">
           <span id="logout-recovery-code">جاري التوليد…</span>
-          <button type="button" id="logout-copy-recovery" class="btn btn-secondary">نسخ المفتاح</button>
+          <div class="invite-code-actions">
+            <button type="button" id="logout-copy-recovery" class="btn btn-secondary">نسخ المفتاح</button>
+            <button type="button" id="logout-regen-recovery" class="btn btn-text">توليد مفتاح جديد</button>
+          </div>
         </div>
         <label style="display:flex;align-items:center;gap:var(--space-2);margin-block-start:var(--space-3);cursor:pointer;">
           <input type="checkbox" id="logout-recovery-ack">

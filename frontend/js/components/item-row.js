@@ -102,10 +102,10 @@ export function renderItemRow(item, membersById, { onToggle, onEdit, currentMemb
       : ` اشتراه ${buyName} · ${buyWhen}`;
   }
   timingEl.appendChild(document.createTextNode(timingText));
-  main.appendChild(timingEl);
 
   const meta = document.createElement("div");
   meta.className = "item-meta";
+  meta.appendChild(timingEl);
 
   if (onEdit && canEditItem(currentMember, item)) {
     const editBtn = document.createElement("button");
