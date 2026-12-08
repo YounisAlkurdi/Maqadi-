@@ -383,3 +383,77 @@ def test_f18_item_note_validation_422(client: TestClient) -> None:
     )
     assert ok_patch.status_code == 200
     assert ok_patch.json()["note"] == "قليل الدسم"
+
+
+def test_f19_sort_oldest_newest_and_undo_clears_bought(client: TestClient) -> None:
+    """Sort modes oldest/newest work and undoing bought clears server bought_at/bought_by."""
+    hh = _create_household(client, "بيت التوقيت", "أبو أحمد")
+    hdr = _auth(hh["token"])
+
+    i1 = client.post("/api/v1/items", json={"name": "أول", "urgency": "normal"}, headers=hdr).json()
+    i2 = client.post(
+        "/api/v1/items", json={"name": "ثاني", "urgency": "urgent"}, headers=hdr
+    ).json()
+
+    oldest = client.get("/api/v1/items?sort=oldest", headers=hdr).json()["items"]
+    newest = client.get("/api/v1/items?sort=newest", headers=hdr).json()["items"]
+    assert [i["id"] for i in oldest] == [i1["id"], i2["id"]]
+    assert [i["id"] for i in newest] == [i2["id"], i1["id"]]
+
+    bought = client.post(
+        f"/api/v1/items/{i1['id']}/status",
+        json={"status": "bought"},
+        headers=hdr,
+    ).json()
+    assert bought["bought_at"] is not None
+    assert bought["bought_by_member_id"] == hh["member_id"]
+
+    undone = client.post(
+        f"/api/v1/items/{i1['id']}/status",
+        json={"status": "open"},
+        headers=hdr,
+    ).json()
+    assert undone["bought_at"] is None
+    assert undone["bought_by_member_id"] is None
+
+
+def test_f19_paste_requested_by_vs_added_by_permissions(client: TestClient) -> None:
+    """Permissions use added_by while display uses requested_by."""
+    hh = client.post(
+        "/api/v1/households",
+        json={"household_name": "بيت الأوقات", "display_name": "المدير", "color": MEMBER_COLORS[0]},
+    ).json()
+    sara = client.post(
+        "/api/v1/households/join",
+        json={"invite_code": hh["invite_code"], "display_name": "سارة", "color": MEMBER_COLORS[1]},
+    ).json()
+    mom = client.post(
+        "/api/v1/households/join",
+        json={"invite_code": hh["invite_code"], "display_name": "أمي", "color": MEMBER_COLORS[2]},
+    ).json()
+
+    sara_hdr = _auth(sara["member_token"])
+    mom_hdr = _auth(mom["member_token"])
+
+    confirmed = client.post(
+        "/api/v1/paste/confirm",
+        headers=sara_hdr,
+        json={"items": [{"name": "لبن", "requested_by": "أمي", "category": "dairy_eggs"}]},
+    ).json()
+    item = confirmed["items"][0]
+    assert item["requested_by_member_id"] == mom["member"]["id"]
+    assert item["added_by_member_id"] == sara["member"]["id"]
+
+    # Added_by (sara) can edit; requested_by-only (mom) cannot -> 403
+    assert (
+        client.patch(
+            f"/api/v1/items/{item['id']}", json={"note": "طازج"}, headers=sara_hdr
+        ).status_code
+        == 200
+    )
+    assert (
+        client.patch(
+            f"/api/v1/items/{item['id']}", json={"note": "تعديل"}, headers=mom_hdr
+        ).status_code
+        == 403
+    )

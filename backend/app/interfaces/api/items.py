@@ -1,6 +1,6 @@
 """Items endpoints."""
 
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Header, Query, Response, status
 
@@ -26,10 +26,15 @@ async def list_items(
     container: ContainerDep,
     response: Response,
     item_status: Annotated[ItemStatus | None, Query(alias="status")] = None,
+    sort: Annotated[Literal["default", "oldest", "newest"], Query()] = "default",
     if_none_match: Annotated[str | None, Header()] = None,
 ) -> ListItemsResponse | Response:
     _, household = auth
-    result = await container.list_items.execute(household_id=household.id, status=item_status)
+    result = await container.list_items.execute(
+        household_id=household.id,
+        status=item_status,
+        sort=sort,
+    )
 
     if if_none_match is not None and if_none_match.strip() == result.etag:
         return Response(status_code=status.HTTP_304_NOT_MODIFIED, headers={"ETag": result.etag})

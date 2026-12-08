@@ -1,3 +1,5 @@
+import { formatDuration, formatWhen, isOldItem } from "./time.js";
+
 function canEditItem(currentMember, item) {
   if (!currentMember) return true;
   if (currentMember.role === "admin") return true;
@@ -58,6 +60,13 @@ export function renderItemRow(item, membersById, { onToggle, onEdit, currentMemb
     main.appendChild(urgentChip);
   }
 
+  if (!isBought && isOldItem(item.created_at)) {
+    const oldChip = document.createElement("span");
+    oldChip.className = "chip chip-old";
+    oldChip.textContent = "قديم";
+    main.appendChild(oldChip);
+  }
+
   if (item.note) {
     const noteEl = document.createElement("div");
     noteEl.className = "item-note";
@@ -65,12 +74,32 @@ export function renderItemRow(item, membersById, { onToggle, onEdit, currentMemb
     main.appendChild(noteEl);
   }
 
-  const meta = document.createElement("div");
-  meta.className = "item-meta";
-
   const requester = item.requested_by_member_id
     ? membersById.get(item.requested_by_member_id)
     : null;
+  const buyer = item.bought_by_member_id
+    ? membersById.get(item.bought_by_member_id)
+    : null;
+
+  const timingEl = document.createElement("div");
+  timingEl.className = "item-timing";
+  const reqName = requester ? requester.display_name : "—";
+  const reqWhen = formatWhen(item.created_at);
+  let timingText = `طلبه ${reqName} · ${reqWhen}`;
+  if (isBought) {
+    const buyName = buyer ? buyer.display_name : "—";
+    const buyWhen = formatWhen(item.bought_at);
+    const dur = formatDuration(item.created_at, item.bought_at);
+    timingText = dur
+      ? `اشتراه ${buyName} · ${buyWhen} · ${dur}`
+      : `اشتراه ${buyName} · ${buyWhen}`;
+  }
+  timingEl.textContent = timingText;
+  main.appendChild(timingEl);
+
+  const meta = document.createElement("div");
+  meta.className = "item-meta";
+
   if (requester) {
     const memberWrap = document.createElement("span");
     memberWrap.className = "item-member";

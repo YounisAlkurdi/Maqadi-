@@ -1,5 +1,6 @@
 import { ApiError, clearBoughtItems, createItem, getItemHistory } from "../api.js";
 import { CATEGORY_META } from "../components/categories.js";
+import { formatWhen } from "../components/time.js";
 import { showToast } from "../components/toast.js";
 import { requireAuth } from "../guard.js";
 import { initShell } from "../shell.js";
@@ -58,7 +59,8 @@ function renderHistory(items) {
 
     if (item.bought_by_member_id && membersById.has(item.bought_by_member_id)) {
       const buyer = document.createElement("span");
-      buyer.textContent = `اشتراه ${membersById.get(item.bought_by_member_id).display_name}`;
+      const when = formatWhen(item.bought_at);
+      buyer.textContent = `اشتراه ${membersById.get(item.bought_by_member_id).display_name} · ${when}`;
       meta.appendChild(buyer);
     }
 

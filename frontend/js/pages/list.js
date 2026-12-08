@@ -98,6 +98,7 @@ function addToSuggestions(name) {
 const state = {
   items: [],
   etag: null,
+  sort: "default",
   currentMember: null,
   membersById: new Map(),
   collapsedGroups: new Set(["__bought__"]),
@@ -113,6 +114,7 @@ const state = {
 const subtitleEl = document.getElementById("list-subtitle");
 const errorEl = document.getElementById("list-error");
 const contentEl = document.getElementById("list-content");
+const listSortEl = document.getElementById("list-sort");
 const toastRoot = document.getElementById("toast-root");
 
 // Quick-add elements
@@ -484,7 +486,7 @@ editDeleteBtn.addEventListener("click", async () => {
 async function fetchItems({ force = false } = {}) {
   try {
     errorEl.hidden = true;
-    const res = await listItems(force ? null : state.etag);
+    const res = await listItems(force ? null : state.etag, state.sort);
     if (res.notModified) return;
     state.items = res.data.items;
     state.etag = res.etag;
@@ -526,6 +528,12 @@ window.addEventListener("pageshow", (event) => {
     fetchItems({ force: true });
     startPolling();
   }
+});
+
+listSortEl.addEventListener("change", () => {
+  state.sort = listSortEl.value || "default";
+  state.etag = null;
+  fetchItems({ force: true });
 });
 
 async function init() {

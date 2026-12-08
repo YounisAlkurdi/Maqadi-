@@ -120,12 +120,13 @@ export async function changeMemberRole(memberId, role) {
   return res.data;
 }
 
-export async function listItems(etag = null) {
+export async function listItems(etag = null, sort = "default") {
   const headers = {};
   if (etag) {
     headers["If-None-Match"] = etag;
   }
-  return apiRequest("/items", { headers });
+  const query = sort && sort !== "default" ? `?sort=${encodeURIComponent(sort)}` : "";
+  return apiRequest(`/items${query}`, { headers });
 }
 
 export async function setItemStatus(itemId, status) {

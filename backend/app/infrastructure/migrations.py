@@ -79,9 +79,19 @@ async def _m0002_recovery_key_hash(conn: AsyncConnection) -> None:
     )
 
 
+async def _m0003_item_added_by(conn: AsyncConnection) -> None:
+    """Add nullable added_by_member_id column on items for permission ownership."""
+    columns = await conn.run_sync(
+        lambda sync_conn: {col["name"] for col in inspect(sync_conn).get_columns("items")}
+    )
+    if "added_by_member_id" not in columns:
+        await conn.execute(text("ALTER TABLE items ADD COLUMN added_by_member_id VARCHAR(36)"))
+
+
 MIGRATIONS: tuple[Migration, ...] = (
     Migration(version=1, name="r1_baseline", apply=_m0001_r1_baseline),
     Migration(version=2, name="recovery_key_hash", apply=_m0002_recovery_key_hash),
+    Migration(version=3, name="item_added_by", apply=_m0003_item_added_by),
 )
 
 

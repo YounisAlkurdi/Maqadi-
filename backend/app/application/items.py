@@ -50,8 +50,24 @@ def validate_item_note(note: str | None) -> str | None:
     return trimmed
 
 
-def sort_items(items: list[Item]) -> list[Item]:
-    """Sort items: open urgent first, then created_at ascending; bought at the end."""
+def sort_items(items: list[Item], sort_mode: str = "default") -> list[Item]:
+    """Sort items: default (urgent first, created_at asc), oldest, or newest; bought at end."""
+    if sort_mode == "newest":
+        return sorted(
+            items,
+            key=lambda item: (
+                _STATUS_ORDER.get(item.status, 9),
+                -item.created_at.timestamp(),
+            ),
+        )
+    if sort_mode == "oldest":
+        return sorted(
+            items,
+            key=lambda item: (
+                _STATUS_ORDER.get(item.status, 9),
+                item.created_at,
+            ),
+        )
     return sorted(
         items,
         key=lambda item: (
@@ -62,12 +78,12 @@ def sort_items(items: list[Item]) -> list[Item]:
     )
 
 
-def compute_items_etag(items: list[Item]) -> str:
-    """Compute an HTTP ETag from item count and max(updated_at)."""
+def compute_items_etag(items: list[Item], sort_mode: str = "default") -> str:
+    """Compute an HTTP ETag from item count, max(updated_at), and sort mode."""
     if not items:
-        return '"0:none"'
+        return f'"0:none:{sort_mode}"'
     max_updated = max(item.updated_at for item in items)
-    return f'"{len(items)}:{max_updated.isoformat()}"'
+    return f'"{len(items)}:{max_updated.isoformat()}:{sort_mode}"'
 
 
 @dataclass(frozen=True)
@@ -87,14 +103,18 @@ class ListItems:
         *,
         household_id: str,
         status: ItemStatus | None = None,
+        sort: str = "default",
     ) -> ListItemsResult:
         items = await self._item_repo.list_by_household(
             household_id,
             status=status,
             include_archived=False,
         )
-        sorted_items = sort_items(items)
-        return ListItemsResult(items=sorted_items, etag=compute_items_etag(sorted_items))
+        sorted_items = sort_items(items, sort_mode=sort)
+        return ListItemsResult(
+            items=sorted_items,
+            etag=compute_items_etag(sorted_items, sort_mode=sort),
+        )
 
 
 class AddItem:
@@ -148,6 +168,7 @@ class AddItem:
             status=ItemStatus.OPEN,
             urgency=urgency,
             requested_by_member_id=member_id,
+            added_by_member_id=member_id,
             bought_by_member_id=None,
             source=source,
             created_at=now,

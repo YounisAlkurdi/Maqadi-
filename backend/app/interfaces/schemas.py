@@ -121,6 +121,7 @@ class ItemOut(BaseModel):
     status: ItemStatus
     urgency: Urgency
     requested_by_member_id: str | None
+    added_by_member_id: str | None = None
     bought_by_member_id: str | None
     source: ItemSource
     created_at: datetime
@@ -140,6 +141,7 @@ class ItemOut(BaseModel):
             status=item.status,
             urgency=item.urgency,
             requested_by_member_id=item.requested_by_member_id,
+            added_by_member_id=item.added_by_member_id,
             bought_by_member_id=item.bought_by_member_id,
             source=item.source,
             created_at=item.created_at,

@@ -181,6 +181,7 @@ class ConfirmPaste:
                 status=ItemStatus.OPEN,
                 urgency=entry.urgency,
                 requested_by_member_id=requester_id,
+                added_by_member_id=current_member_id,
                 bought_by_member_id=None,
                 source=ItemSource.PASTE,
                 created_at=now,
