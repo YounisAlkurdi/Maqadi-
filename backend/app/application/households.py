@@ -4,7 +4,9 @@ import hashlib
 import secrets
 import uuid
 from dataclasses import dataclass
+from datetime import UTC, datetime
 
+from app.application.items import build_item_event
 from app.domain.entities import Household, Member
 from app.domain.enums import MEMBER_COLORS, MemberRole
 from app.domain.errors import ConflictError, ForbiddenError, NotFoundError, ValidationError
@@ -310,8 +312,9 @@ class RemoveMember:
 class ChangeMemberRole:
     """Promote a member to admin or demote another admin to member."""
 
-    def __init__(self, member_repo: MemberRepo) -> None:
+    def __init__(self, member_repo: MemberRepo, clock: Clock | None = None) -> None:
         self._member_repo = member_repo
+        self._clock = clock
 
     async def execute(
         self,
@@ -336,7 +339,23 @@ class ChangeMemberRole:
                     code="last_manager",
                 )
 
-        updated = await self._member_repo.update_role(household_id, target_member_id, role)
+        now = self._clock.now() if self._clock is not None else datetime.now(UTC)
+        event = build_item_event(
+            household_id=household_id,
+            item_id=None,
+            actor_member_id=actor.id,
+            event_type="member.role_changed",
+            payload={
+                "target_member_id": target.id,
+                "target_name": target.display_name,
+                "old": target.role.value,
+                "new": role.value,
+            },
+            created_at=now,
+        )
+        updated = await self._member_repo.update_role(
+            household_id, target_member_id, role, event=event
+        )
         if updated is None:
             raise NotFoundError("Member not found")
         return updated

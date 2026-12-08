@@ -89,19 +89,44 @@ class ItemORM(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     bought_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    deleted_by_member_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("members.id", ondelete="SET NULL"), nullable=True
+    )
 
     __table_args__ = (
-        # Partial unique index: only one open (non-archived) item per normalized name per household.
+        # Partial unique index: one open (non-archived, non-deleted) item per name/household.
         # sqlite_where / postgresql_where lets each dialect use its own partial-index syntax.
         Index(
             "ix_items_open_unique",
             "household_id",
             "name_normalized",
             unique=True,
-            sqlite_where=text("status = 'open' AND archived_at IS NULL"),
-            postgresql_where=text("status = 'open' AND archived_at IS NULL"),
+            sqlite_where=text("status = 'open' AND archived_at IS NULL AND deleted_at IS NULL"),
+            postgresql_where=text("status = 'open' AND archived_at IS NULL AND deleted_at IS NULL"),
         ),
+        Index("ix_items_hh_status_deleted", "household_id", "status", "deleted_at"),
     )
+
+
+class ItemEventORM(Base):
+    __tablename__ = "item_events"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    household_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("households.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    item_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
+    actor_member_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("members.id", ondelete="SET NULL"), nullable=True
+    )
+    event_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    payload_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=lambda: datetime.now(UTC)
+    )
+
+    __table_args__ = (Index("ix_item_events_hh_created", "household_id", "created_at"),)
 
 
 class PushSubscriptionORM(Base):

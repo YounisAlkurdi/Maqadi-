@@ -168,6 +168,32 @@ export async function unassignItem(itemId) {
   return res.data;
 }
 
+export async function deleteItem(itemId) {
+  const res = await apiRequest(`/items/${encodeURIComponent(itemId)}`, {
+    method: "DELETE",
+  });
+  return res.data;
+}
+
+export async function restoreItem(itemId) {
+  const res = await apiRequest(`/items/${encodeURIComponent(itemId)}/restore`, {
+    method: "POST",
+  });
+  return res.data;
+}
+
+export async function getTrash() {
+  const res = await apiRequest("/items/trash");
+  return res.data;
+}
+
+export async function getItemEvents(limit = 100, itemId = null) {
+  const params = new URLSearchParams({ limit: String(limit) });
+  if (itemId) params.set("item_id", itemId);
+  const res = await apiRequest(`/items/events?${params.toString()}`);
+  return res.data;
+}
+
 export async function previewPaste(text) {
   const res = await apiRequest("/paste/preview", {
     method: "POST",

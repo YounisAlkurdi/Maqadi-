@@ -7,16 +7,19 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.domain.entities import Household, Item, Member, PushSubscription
+from app.domain.entities import Household, Item, ItemEvent, Member, PushSubscription
 from app.domain.enums import Category, ItemSource, ItemStatus, MemberRole, Urgency
 from app.domain.errors import DuplicateItemError, NotFoundError
 from app.infrastructure.models import (
     HouseholdORM,
+    ItemEventORM,
     ItemORM,
     MemberORM,
     MemberTokenORM,
     PushSubscriptionORM,
 )
+
+MAX_HOUSEHOLD_EVENTS = 5000
 
 
 def _ensure_utc(dt: datetime) -> datetime:
@@ -72,7 +75,52 @@ def _to_item(row: ItemORM) -> Item:
         updated_at=_ensure_utc(row.updated_at),
         bought_at=_ensure_utc_opt(row.bought_at),
         archived_at=_ensure_utc_opt(row.archived_at),
+        deleted_at=_ensure_utc_opt(row.deleted_at),
+        deleted_by_member_id=row.deleted_by_member_id,
     )
+
+
+def _to_item_event(row: ItemEventORM) -> ItemEvent:
+    return ItemEvent(
+        id=row.id,
+        household_id=row.household_id,
+        item_id=row.item_id,
+        actor_member_id=row.actor_member_id,
+        event_type=row.event_type,
+        payload_json=row.payload_json,
+        created_at=_ensure_utc(row.created_at),
+    )
+
+
+async def _add_event_in_session(session: AsyncSession, event: ItemEvent | None) -> None:
+    if event is None:
+        return
+    session.add(
+        ItemEventORM(
+            id=event.id,
+            household_id=event.household_id,
+            item_id=event.item_id,
+            actor_member_id=event.actor_member_id,
+            event_type=event.event_type,
+            payload_json=event.payload_json,
+            created_at=_ensure_utc(event.created_at),
+        )
+    )
+    await session.flush()
+    old_ids = (
+        (
+            await session.execute(
+                select(ItemEventORM.id)
+                .where(ItemEventORM.household_id == event.household_id)
+                .order_by(ItemEventORM.created_at.desc(), ItemEventORM.id.desc())
+                .offset(MAX_HOUSEHOLD_EVENTS)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    if old_ids:
+        await session.execute(delete(ItemEventORM).where(ItemEventORM.id.in_(old_ids)))
 
 
 class SqlHouseholdRepo:
@@ -229,7 +277,12 @@ class SqlMemberRepo:
             return _to_member(row)
 
     async def update_role(
-        self, household_id: str, member_id: str, role: MemberRole
+        self,
+        household_id: str,
+        member_id: str,
+        role: MemberRole,
+        *,
+        event: ItemEvent | None = None,
     ) -> Member | None:
         async with self._session_factory() as session:
             stmt = select(MemberORM).where(
@@ -240,6 +293,7 @@ class SqlMemberRepo:
             if row is None:
                 return None
             row.role = role.value
+            await _add_event_in_session(session, event)
             await session.commit()
             await session.refresh(row)
             return _to_member(row)
@@ -280,7 +334,7 @@ class SqlItemRepo:
     def __init__(self, session_factory: async_sessionmaker[AsyncSession]) -> None:
         self._session_factory = session_factory
 
-    async def create(self, item: Item) -> Item:
+    async def create(self, item: Item, *, event: ItemEvent | None = None) -> Item:
         row = ItemORM(
             id=item.id,
             household_id=item.household_id,
@@ -301,9 +355,12 @@ class SqlItemRepo:
             updated_at=_ensure_utc(item.updated_at),
             bought_at=_ensure_utc_opt(item.bought_at),
             archived_at=_ensure_utc_opt(item.archived_at),
+            deleted_at=_ensure_utc_opt(item.deleted_at),
+            deleted_by_member_id=item.deleted_by_member_id,
         )
         async with self._session_factory() as session:
             session.add(row)
+            await _add_event_in_session(session, event)
             try:
                 await session.commit()
             except IntegrityError as exc:
@@ -314,12 +371,16 @@ class SqlItemRepo:
             await session.refresh(row)
             return _to_item(row)
 
-    async def get_by_id(self, household_id: str, item_id: str) -> Item | None:
+    async def get_by_id(
+        self, household_id: str, item_id: str, *, include_deleted: bool = False
+    ) -> Item | None:
         async with self._session_factory() as session:
             stmt = select(ItemORM).where(
                 ItemORM.id == item_id,
                 ItemORM.household_id == household_id,
             )
+            if not include_deleted:
+                stmt = stmt.where(ItemORM.deleted_at.is_(None))
             row = (await session.execute(stmt)).scalar_one_or_none()
             return _to_item(row) if row is not None else None
 
@@ -332,6 +393,7 @@ class SqlItemRepo:
                 ItemORM.name_normalized == name_normalized,
                 ItemORM.status == ItemStatus.OPEN.value,
                 ItemORM.archived_at.is_(None),
+                ItemORM.deleted_at.is_(None),
             )
             row = (await session.execute(stmt)).scalar_one_or_none()
             return _to_item(row) if row is not None else None
@@ -344,7 +406,10 @@ class SqlItemRepo:
         include_archived: bool = False,
     ) -> list[Item]:
         async with self._session_factory() as session:
-            stmt = select(ItemORM).where(ItemORM.household_id == household_id)
+            stmt = select(ItemORM).where(
+                ItemORM.household_id == household_id,
+                ItemORM.deleted_at.is_(None),
+            )
             if status is not None:
                 stmt = stmt.where(ItemORM.status == status.value)
             if not include_archived:
@@ -352,11 +417,12 @@ class SqlItemRepo:
             rows = (await session.execute(stmt)).scalars().all()
             return [_to_item(row) for row in rows]
 
-    async def update(self, item: Item) -> Item:
+    async def update(self, item: Item, *, event: ItemEvent | None = None) -> Item:
         async with self._session_factory() as session:
             stmt = select(ItemORM).where(
                 ItemORM.id == item.id,
                 ItemORM.household_id == item.household_id,
+                ItemORM.deleted_at.is_(None),
             )
             row = (await session.execute(stmt)).scalar_one_or_none()
             if row is None:
@@ -378,6 +444,7 @@ class SqlItemRepo:
             row.bought_at = _ensure_utc_opt(item.bought_at)
             row.archived_at = _ensure_utc_opt(item.archived_at)
 
+            await _add_event_in_session(session, event)
             try:
                 await session.commit()
             except IntegrityError as exc:
@@ -387,6 +454,87 @@ class SqlItemRepo:
                 raise
             await session.refresh(row)
             return _to_item(row)
+
+    async def soft_delete(
+        self,
+        household_id: str,
+        item_id: str,
+        *,
+        deleted_by_member_id: str,
+        now: datetime,
+        event: ItemEvent | None = None,
+    ) -> Item | None:
+        async with self._session_factory() as session:
+            stmt = select(ItemORM).where(
+                ItemORM.id == item_id,
+                ItemORM.household_id == household_id,
+                ItemORM.deleted_at.is_(None),
+            )
+            row = (await session.execute(stmt)).scalar_one_or_none()
+            if row is None:
+                return None
+            ts = _ensure_utc(now)
+            row.deleted_at = ts
+            row.deleted_by_member_id = deleted_by_member_id
+            row.updated_at = ts
+            await _add_event_in_session(session, event)
+            await session.commit()
+            await session.refresh(row)
+            return _to_item(row)
+
+    async def restore(
+        self,
+        household_id: str,
+        item_id: str,
+        *,
+        now: datetime,
+        event: ItemEvent | None = None,
+    ) -> Item | None:
+        async with self._session_factory() as session:
+            stmt = select(ItemORM).where(
+                ItemORM.id == item_id,
+                ItemORM.household_id == household_id,
+                ItemORM.deleted_at.is_not(None),
+            )
+            row = (await session.execute(stmt)).scalar_one_or_none()
+            if row is None:
+                return None
+            row.deleted_at = None
+            row.deleted_by_member_id = None
+            row.updated_at = _ensure_utc(now)
+            await _add_event_in_session(session, event)
+            try:
+                await session.commit()
+            except IntegrityError as exc:
+                await session.rollback()
+                if "ix_items_open_unique" in str(exc) or "UNIQUE constraint failed" in str(exc):
+                    raise DuplicateItemError("يوجد غرض مفتوح بنفس الاسم حالياً") from exc
+                raise
+            await session.refresh(row)
+            return _to_item(row)
+
+    async def list_trash(self, household_id: str) -> list[Item]:
+        async with self._session_factory() as session:
+            stmt = (
+                select(ItemORM)
+                .where(
+                    ItemORM.household_id == household_id,
+                    ItemORM.deleted_at.is_not(None),
+                )
+                .order_by(ItemORM.deleted_at.desc())
+            )
+            rows = (await session.execute(stmt)).scalars().all()
+            return [_to_item(row) for row in rows]
+
+    async def purge_deleted_before(self, cutoff: datetime) -> int:
+        async with self._session_factory() as session:
+            stmt = delete(ItemORM).where(
+                ItemORM.deleted_at.is_not(None),
+                ItemORM.deleted_at < _ensure_utc(cutoff),
+            )
+            result = await session.execute(stmt)
+            await session.commit()
+            return int(result.rowcount or 0)
 
     async def archive_bought_before(
         self, household_id: str, cutoff: datetime, now: datetime
@@ -398,6 +546,7 @@ class SqlItemRepo:
                     ItemORM.household_id == household_id,
                     ItemORM.status == ItemStatus.BOUGHT.value,
                     ItemORM.archived_at.is_(None),
+                    ItemORM.deleted_at.is_(None),
                     ItemORM.bought_at.is_not(None),
                     ItemORM.bought_at <= _ensure_utc(cutoff),
                 )
@@ -414,12 +563,37 @@ class SqlItemRepo:
                 .where(
                     ItemORM.household_id == household_id,
                     ItemORM.status == ItemStatus.BOUGHT.value,
+                    ItemORM.deleted_at.is_(None),
                 )
                 .order_by(ItemORM.bought_at.desc())
                 .limit(limit)
             )
             rows = (await session.execute(stmt)).scalars().all()
             return [_to_item(row) for row in rows]
+
+
+class SqlItemEventRepo:
+    """SQLAlchemy implementation of ItemEventRepo."""
+
+    def __init__(self, session_factory: async_sessionmaker[AsyncSession]) -> None:
+        self._session_factory = session_factory
+
+    async def list_by_household(
+        self,
+        household_id: str,
+        *,
+        item_id: str | None = None,
+        limit: int = 100,
+    ) -> list[ItemEvent]:
+        async with self._session_factory() as session:
+            stmt = select(ItemEventORM).where(ItemEventORM.household_id == household_id)
+            if item_id is not None:
+                stmt = stmt.where(ItemEventORM.item_id == item_id)
+            stmt = stmt.order_by(ItemEventORM.created_at.desc(), ItemEventORM.id.desc()).limit(
+                limit
+            )
+            rows = (await session.execute(stmt)).scalars().all()
+            return [_to_item_event(row) for row in rows]
 
 
 def _to_push_subscription(row: PushSubscriptionORM) -> PushSubscription:

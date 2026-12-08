@@ -65,6 +65,8 @@ class Item:
     added_by_member_id: str | None = None
     assigned_to_member_id: str | None = None
     assigned_by_member_id: str | None = None
+    deleted_at: datetime | None = None
+    deleted_by_member_id: str | None = None
 
     def transition_to(
         self,
@@ -96,3 +98,14 @@ class Item:
             bought_at=None,
             updated_at=now,
         )
+
+
+@dataclass(frozen=True)
+class ItemEvent:
+    id: str
+    household_id: str
+    item_id: str | None
+    actor_member_id: str | None
+    event_type: str
+    payload_json: str
+    created_at: datetime

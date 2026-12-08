@@ -11,10 +11,13 @@ from app.interfaces.schemas import (
     ClearBoughtRequest,
     ClearBoughtResponse,
     CreateItemRequest,
+    ItemEventListResponse,
+    ItemEventOut,
     ItemHistoryResponse,
     ItemOut,
     ListItemsResponse,
     SetStatusRequest,
+    TrashListResponse,
     UpdateItemRequest,
 )
 
@@ -76,6 +79,33 @@ async def get_item_history(
     _, household = auth
     items = await container.list_recent_bought.execute(household_id=household.id, limit=limit)
     return ItemHistoryResponse(items=[ItemOut.from_domain(i) for i in items])
+
+
+@router.get("/trash", response_model=TrashListResponse)
+async def get_trash(
+    auth: AuthDep,
+    container: ContainerDep,
+) -> TrashListResponse:
+    member, household = auth
+    items = await container.list_trash.execute(household_id=household.id, actor=member)
+    return TrashListResponse(items=[ItemOut.from_domain(i) for i in items])
+
+
+@router.get("/events", response_model=ItemEventListResponse)
+async def get_item_events(
+    auth: AuthDep,
+    container: ContainerDep,
+    item_id: Annotated[str | None, Query()] = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 100,
+) -> ItemEventListResponse:
+    member, household = auth
+    events = await container.list_item_events.execute(
+        household_id=household.id,
+        actor=member,
+        item_id=item_id,
+        limit=limit,
+    )
+    return ItemEventListResponse(events=[ItemEventOut.from_domain(e) for e in events])
 
 
 @router.get("/suggestions", response_model=list[str])
@@ -167,6 +197,36 @@ async def unassign_item(
         item_id=item_id,
         actor=member,
         assignee_member_id=None,
+    )
+    return ItemOut.from_domain(item)
+
+
+@router.delete("/{item_id}", response_model=ItemOut)
+async def delete_item(
+    item_id: str,
+    auth: AuthDep,
+    container: ContainerDep,
+) -> ItemOut:
+    member, household = auth
+    item = await container.soft_delete_item.execute(
+        household_id=household.id,
+        item_id=item_id,
+        actor=member,
+    )
+    return ItemOut.from_domain(item)
+
+
+@router.post("/{item_id}/restore", response_model=ItemOut)
+async def restore_item(
+    item_id: str,
+    auth: AuthDep,
+    container: ContainerDep,
+) -> ItemOut:
+    member, household = auth
+    item = await container.restore_item.execute(
+        household_id=household.id,
+        item_id=item_id,
+        actor=member,
     )
     return ItemOut.from_domain(item)
 

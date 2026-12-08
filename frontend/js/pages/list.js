@@ -1,4 +1,4 @@
-﻿import { assignItem, confirmPaste, createItem, getSuggestions, listItems, previewPaste, setItemStatus, unassignItem, updateItem } from "../api.js";
+﻿import { assignItem, confirmPaste, createItem, deleteItem, getSuggestions, listItems, previewPaste, restoreItem, setItemStatus, unassignItem, updateItem } from "../api.js";
 import { CATEGORY_META, CATEGORY_ORDER } from "../components/categories.js";
 import { renderCategoryGroup } from "../components/category-group.js";
 import { suggestCategory } from "../components/keywords.js";
@@ -568,19 +568,23 @@ editDeleteBtn.addEventListener("click", async () => {
   closeEditDialog();
 
   try {
-    await setItemStatus(target.id, "cancelled");
+    await deleteItem(target.id);
     state.items = state.items.filter((i) => i.id !== target.id);
     state.etag = null;
     renderList();
 
+    const isAdmin = state.currentMember && state.currentMember.role === "admin";
     showToast(toastRoot, `تم حذف: ${target.name}`, {
-      actionLabel: "تراجع",
-      onAction: async () => {
-        const restored = await setItemStatus(target.id, "open");
-        state.items = [restored, ...state.items];
-        state.etag = null;
-        renderList();
-      },
+      durationMs: 5000,
+      actionLabel: isAdmin ? "تراجع" : null,
+      onAction: isAdmin
+        ? async () => {
+            const restored = await restoreItem(target.id);
+            state.items = [restored, ...state.items];
+            state.etag = null;
+            renderList();
+          }
+        : null,
     });
   } catch (err) {
     errorEl.textContent = err.message || "تعذر حذف الغرض.";

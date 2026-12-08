@@ -33,6 +33,12 @@
           <button type="button" id="clear-bought-btn" class="btn btn-secondary">أرشفة المشتراة</button>
         </header>
 
+        <div id="history-tabs" class="list-filters" role="tablist" aria-label="أقسام السجل" hidden>
+          <button type="button" class="filter-chip is-active" data-tab="bought" role="tab" aria-selected="true">سجل المشتريات</button>
+          <button type="button" class="filter-chip" data-tab="trash" role="tab" aria-selected="false">سلة المحذوفات</button>
+          <button type="button" class="filter-chip" data-tab="events" role="tab" aria-selected="false">سجل التغييرات</button>
+        </div>
+
         <div id="history-error" class="alert-error" role="alert" hidden></div>
         <div id="history-list" class="main-column"></div>
       </div>

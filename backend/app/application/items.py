@@ -1,15 +1,40 @@
 """Use cases for household shopping list items."""
 
+import json
 import uuid
 from dataclasses import dataclass, replace
-from datetime import timedelta
+from datetime import datetime, timedelta
 
-from app.domain.entities import Item, Member
+from app.domain.entities import Item, ItemEvent, Member
 from app.domain.enums import Category, ItemSource, ItemStatus, MemberRole, Urgency
 from app.domain.errors import DuplicateItemError, ForbiddenError, NotFoundError, ValidationError
 from app.domain.normalize import normalize_ar
 from app.domain.permissions import Action, can
-from app.domain.ports import Clock, EventBus, ItemRepo, MemberRepo
+from app.domain.ports import Clock, EventBus, ItemEventRepo, ItemRepo, MemberRepo
+
+TRASH_RETENTION_DAYS = 30
+
+
+def build_item_event(
+    *,
+    household_id: str,
+    item_id: str | None,
+    actor_member_id: str | None,
+    event_type: str,
+    payload: dict[str, object],
+    created_at: datetime,
+) -> ItemEvent:
+    """Create a structured ItemEvent (never storing raw pasted text or tokens)."""
+    return ItemEvent(
+        id=str(uuid.uuid4()),
+        household_id=household_id,
+        item_id=item_id,
+        actor_member_id=actor_member_id,
+        event_type=event_type,
+        payload_json=json.dumps(payload, ensure_ascii=False),
+        created_at=created_at,
+    )
+
 
 _UNSET = object()
 
@@ -204,7 +229,15 @@ class AddItem:
             created_at=now,
             updated_at=now,
         )
-        created = await self._item_repo.create(item)
+        event = build_item_event(
+            household_id=household_id,
+            item_id=item.id,
+            actor_member_id=member_id,
+            event_type="item.added",
+            payload={"name": item.name, "source": item.source.value},
+            created_at=now,
+        )
+        created = await self._item_repo.create(item, event=event)
 
         if self._event_bus is not None:
             await self._event_bus.publish(
@@ -303,6 +336,7 @@ class UpdateItem:
             )
             new_assigned_by = actor.id if new_assigned_to is not None else None
 
+        now = self._clock.now()
         updated_item = replace(
             item,
             name=new_name,
@@ -313,9 +347,33 @@ class UpdateItem:
             urgency=new_urgency,
             assigned_to_member_id=new_assigned_to,
             assigned_by_member_id=new_assigned_by,
-            updated_at=self._clock.now(),
+            updated_at=now,
         )
-        saved = await self._item_repo.update(updated_item)
+        changes: dict[str, dict[str, object]] = {}
+        if item.name != new_name:
+            changes["name"] = {"old": item.name, "new": new_name}
+        if item.quantity_text != new_quantity:
+            changes["quantity_text"] = {"old": item.quantity_text, "new": new_quantity}
+        if item.note != new_note:
+            changes["note"] = {"old": item.note, "new": new_note}
+        if item.category != new_category:
+            changes["category"] = {"old": item.category.value, "new": new_category.value}
+        if item.urgency != new_urgency:
+            changes["urgency"] = {"old": item.urgency.value, "new": new_urgency.value}
+        if item.assigned_to_member_id != new_assigned_to:
+            changes["assigned_to_member_id"] = {
+                "old": item.assigned_to_member_id,
+                "new": new_assigned_to,
+            }
+        event = build_item_event(
+            household_id=household_id,
+            item_id=item.id,
+            actor_member_id=actor.id,
+            event_type="item.edited",
+            payload={"name": new_name, "changes": changes},
+            created_at=now,
+        )
+        saved = await self._item_repo.update(updated_item, event=event)
 
         if self._event_bus is not None:
             await self._event_bus.publish(household_id, "item.updated", {"item_id": saved.id})
@@ -352,6 +410,7 @@ class AssignItem:
         if item.status != ItemStatus.OPEN:
             raise ValidationError("لا يمكن تعيين غرض غير مطلوب", code="item_not_open")
 
+        now = self._clock.now()
         if assignee_member_id is None:
             if item.assigned_to_member_id is None:
                 return item
@@ -367,7 +426,15 @@ class AssignItem:
                 item,
                 assigned_to_member_id=None,
                 assigned_by_member_id=None,
-                updated_at=self._clock.now(),
+                updated_at=now,
+            )
+            event = build_item_event(
+                household_id=household_id,
+                item_id=item.id,
+                actor_member_id=actor.id,
+                event_type="item.unassigned",
+                payload={"name": item.name, "previous_assignee_id": item.assigned_to_member_id},
+                created_at=now,
             )
         else:
             target_id = await _validate_household_assignee(
@@ -386,10 +453,18 @@ class AssignItem:
                 item,
                 assigned_to_member_id=target_id,
                 assigned_by_member_id=actor.id,
-                updated_at=self._clock.now(),
+                updated_at=now,
+            )
+            event = build_item_event(
+                household_id=household_id,
+                item_id=item.id,
+                actor_member_id=actor.id,
+                event_type="item.assigned",
+                payload={"name": item.name, "assignee_id": target_id},
+                created_at=now,
             )
 
-        saved = await self._item_repo.update(updated)
+        saved = await self._item_repo.update(updated, event=event)
         if self._event_bus is not None:
             await self._event_bus.publish(household_id, "item.updated", {"item_id": saved.id})
         return saved
@@ -445,7 +520,20 @@ class SetStatus:
                     existing_item_id=conflict.id,
                 )
 
-        saved = await self._item_repo.update(transitioned)
+        event_type = (
+            "item.bought"
+            if transitioned.status == ItemStatus.BOUGHT
+            else ("item.unbought" if item.status == ItemStatus.BOUGHT else "item.cancelled")
+        )
+        event = build_item_event(
+            household_id=household_id,
+            item_id=transitioned.id,
+            actor_member_id=actor.id,
+            event_type=event_type,
+            payload={"name": transitioned.name},
+            created_at=now,
+        )
+        saved = await self._item_repo.update(transitioned, event=event)
 
         if self._event_bus is not None:
             await self._event_bus.publish(
@@ -556,3 +644,146 @@ class GetSuggestions:
 
         sorted_names = sorted(freq, key=lambda n: freq[n], reverse=True)
         return sorted_names[:limit]
+
+
+class SoftDeleteItem:
+    """Soft-delete an item (moves it to manager-only trash for 30 days)."""
+
+    def __init__(
+        self,
+        item_repo: ItemRepo,
+        clock: Clock,
+        event_bus: EventBus | None = None,
+    ) -> None:
+        self._item_repo = item_repo
+        self._clock = clock
+        self._event_bus = event_bus
+
+    async def execute(self, *, household_id: str, item_id: str, actor: Member) -> Item:
+        item = await self._item_repo.get_by_id(household_id, item_id)
+        if item is None:
+            raise NotFoundError("Item not found")
+        if not can(actor, Action.DELETE_ITEM, item):
+            raise ForbiddenError("هاد الإجراء لمدير البيت أو صاحب الطلب فقط")
+
+        now = self._clock.now()
+        event = build_item_event(
+            household_id=household_id,
+            item_id=item.id,
+            actor_member_id=actor.id,
+            event_type="item.deleted",
+            payload={"name": item.name},
+            created_at=now,
+        )
+        deleted = await self._item_repo.soft_delete(
+            household_id,
+            item_id,
+            deleted_by_member_id=actor.id,
+            now=now,
+            event=event,
+        )
+        if deleted is None:
+            raise NotFoundError("Item not found")
+
+        if self._event_bus is not None:
+            await self._event_bus.publish(household_id, "item.updated", {"item_id": deleted.id})
+        return deleted
+
+
+class RestoreItem:
+    """Restore a soft-deleted item from trash (manager-only)."""
+
+    def __init__(
+        self,
+        item_repo: ItemRepo,
+        clock: Clock,
+        event_bus: EventBus | None = None,
+    ) -> None:
+        self._item_repo = item_repo
+        self._clock = clock
+        self._event_bus = event_bus
+
+    async def execute(self, *, household_id: str, item_id: str, actor: Member) -> Item:
+        if not can(actor, Action.VIEW_TRASH_HISTORY):
+            raise ForbiddenError("هاد الإجراء لمدير البيت فقط")
+
+        item = await self._item_repo.get_by_id(household_id, item_id, include_deleted=True)
+        if item is None or item.deleted_at is None:
+            raise NotFoundError("Item not found")
+
+        if item.status == ItemStatus.OPEN:
+            conflict = await self._item_repo.find_open_by_normalized_name(
+                household_id, item.name_normalized
+            )
+            if conflict is not None:
+                raise DuplicateItemError(
+                    "يوجد غرض مفتوح بنفس الاسم حالياً",
+                    existing_item_id=conflict.id,
+                )
+
+        now = self._clock.now()
+        event = build_item_event(
+            household_id=household_id,
+            item_id=item.id,
+            actor_member_id=actor.id,
+            event_type="item.restored",
+            payload={"name": item.name},
+            created_at=now,
+        )
+        restored = await self._item_repo.restore(household_id, item_id, now=now, event=event)
+        if restored is None:
+            raise NotFoundError("Item not found")
+
+        if self._event_bus is not None:
+            await self._event_bus.publish(household_id, "item.updated", {"item_id": restored.id})
+        return restored
+
+
+class PurgeExpiredTrash:
+    """Permanently purge items soft-deleted more than TRASH_RETENTION_DAYS ago."""
+
+    def __init__(self, item_repo: ItemRepo, clock: Clock) -> None:
+        self._item_repo = item_repo
+        self._clock = clock
+
+    async def execute(self) -> int:
+        cutoff = self._clock.now() - timedelta(days=TRASH_RETENTION_DAYS)
+        return await self._item_repo.purge_deleted_before(cutoff)
+
+
+class ListTrash:
+    """List soft-deleted items for a household (manager-only)."""
+
+    def __init__(self, item_repo: ItemRepo, clock: Clock) -> None:
+        self._item_repo = item_repo
+        self._clock = clock
+
+    async def execute(self, *, household_id: str, actor: Member) -> list[Item]:
+        if not can(actor, Action.VIEW_TRASH_HISTORY):
+            raise ForbiddenError("هاد الإجراء لمدير البيت فقط")
+        cutoff = self._clock.now() - timedelta(days=TRASH_RETENTION_DAYS)
+        await self._item_repo.purge_deleted_before(cutoff)
+        return await self._item_repo.list_trash(household_id)
+
+
+class ListItemEvents:
+    """List household activity events (manager-only, capped to last 100)."""
+
+    def __init__(self, event_repo: ItemEventRepo) -> None:
+        self._event_repo = event_repo
+
+    async def execute(
+        self,
+        *,
+        household_id: str,
+        actor: Member,
+        item_id: str | None = None,
+        limit: int = 100,
+    ) -> list[ItemEvent]:
+        if not can(actor, Action.VIEW_TRASH_HISTORY):
+            raise ForbiddenError("هاد الإجراء لمدير البيت فقط")
+        return await self._event_repo.list_by_household(
+            household_id,
+            item_id=item_id,
+            limit=min(max(limit, 1), 100),
+        )

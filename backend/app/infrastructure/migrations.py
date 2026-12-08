@@ -112,12 +112,40 @@ async def _m0005_item_assignee(conn: AsyncConnection) -> None:
         await conn.execute(text("ALTER TABLE items ADD COLUMN assigned_by_member_id VARCHAR(36)"))
 
 
+async def _m0006_soft_delete_and_events(conn: AsyncConnection) -> None:
+    """Add soft-delete columns on items, update unique open index, and create item_events."""
+    columns = await conn.run_sync(
+        lambda sync_conn: {col["name"] for col in inspect(sync_conn).get_columns("items")}
+    )
+    if "deleted_at" not in columns:
+        await conn.execute(text("ALTER TABLE items ADD COLUMN deleted_at TIMESTAMP"))
+    if "deleted_by_member_id" not in columns:
+        await conn.execute(text("ALTER TABLE items ADD COLUMN deleted_by_member_id VARCHAR(36)"))
+
+    await conn.run_sync(Base.metadata.create_all)
+    await conn.execute(text("DROP INDEX IF EXISTS ix_items_open_unique"))
+    await conn.execute(
+        text(
+            "CREATE UNIQUE INDEX IF NOT EXISTS ix_items_open_unique "
+            "ON items (household_id, name_normalized) "
+            "WHERE status = 'open' AND archived_at IS NULL AND deleted_at IS NULL"
+        )
+    )
+    await conn.execute(
+        text(
+            "CREATE INDEX IF NOT EXISTS ix_items_hh_status_deleted "
+            "ON items (household_id, status, deleted_at)"
+        )
+    )
+
+
 MIGRATIONS: tuple[Migration, ...] = (
     Migration(version=1, name="r1_baseline", apply=_m0001_r1_baseline),
     Migration(version=2, name="recovery_key_hash", apply=_m0002_recovery_key_hash),
     Migration(version=3, name="item_added_by", apply=_m0003_item_added_by),
     Migration(version=4, name="member_tokens", apply=_m0004_member_tokens),
     Migration(version=5, name="item_assignee", apply=_m0005_item_assignee),
+    Migration(version=6, name="soft_delete_and_events", apply=_m0006_soft_delete_and_events),
 )
 
 

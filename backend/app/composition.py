@@ -22,9 +22,14 @@ from app.application.items import (
     ArchiveBought,
     AssignItem,
     GetSuggestions,
+    ListItemEvents,
     ListItems,
     ListRecentBought,
+    ListTrash,
+    PurgeExpiredTrash,
+    RestoreItem,
     SetStatus,
+    SoftDeleteItem,
     UpdateItem,
 )
 from app.application.paste_import import ConfirmPaste, PreviewPaste
@@ -45,6 +50,7 @@ from app.infrastructure.push import WebPushNotifier
 from app.infrastructure.rate_limit import InMemoryRateLimiter
 from app.infrastructure.repos import (
     SqlHouseholdRepo,
+    SqlItemEventRepo,
     SqlItemRepo,
     SqlMemberRepo,
     SqlPushSubscriptionRepo,
@@ -56,6 +62,7 @@ class AppContainer:
     household_repo: SqlHouseholdRepo
     member_repo: SqlMemberRepo
     item_repo: SqlItemRepo
+    item_event_repo: SqlItemEventRepo
     push_subscription_repo: SqlPushSubscriptionRepo
     push_notifier: WebPushNotifier
     vapid_public_key: str
@@ -75,6 +82,11 @@ class AppContainer:
     update_item: UpdateItem
     assign_item: AssignItem
     set_status: SetStatus
+    soft_delete_item: SoftDeleteItem
+    restore_item: RestoreItem
+    list_trash: ListTrash
+    list_item_events: ListItemEvents
+    purge_expired_trash: PurgeExpiredTrash
     archive_bought: ArchiveBought
     list_recent_bought: ListRecentBought
     get_suggestions: GetSuggestions
@@ -93,6 +105,7 @@ def build_container(settings: Settings) -> tuple[AppContainer, object]:
     household_repo = SqlHouseholdRepo(session_factory)
     member_repo = SqlMemberRepo(session_factory)
     item_repo = SqlItemRepo(session_factory)
+    item_event_repo = SqlItemEventRepo(session_factory)
     push_subscription_repo = SqlPushSubscriptionRepo(session_factory)
     push_notifier = WebPushNotifier(
         vapid_private_key=settings.vapid_private_key,
@@ -119,6 +132,7 @@ def build_container(settings: Settings) -> tuple[AppContainer, object]:
         household_repo=household_repo,
         member_repo=member_repo,
         item_repo=item_repo,
+        item_event_repo=item_event_repo,
         push_subscription_repo=push_subscription_repo,
         push_notifier=push_notifier,
         vapid_public_key=settings.vapid_public_key.strip(),
@@ -129,7 +143,7 @@ def build_container(settings: Settings) -> tuple[AppContainer, object]:
         rotate_invite_code=RotateInviteCode(household_repo),
         get_me=GetMe(member_repo),
         remove_member=RemoveMember(member_repo),
-        change_member_role=ChangeMemberRole(member_repo),
+        change_member_role=ChangeMemberRole(member_repo, clock),
         delete_self=DeleteSelf(member_repo),
         rotate_recovery_key=RotateRecoveryKey(member_repo),
         recover_session=RecoverSession(household_repo, member_repo, rate_limiter),
@@ -138,6 +152,11 @@ def build_container(settings: Settings) -> tuple[AppContainer, object]:
         update_item=UpdateItem(item_repo, clock, member_repo=member_repo),
         assign_item=AssignItem(item_repo, member_repo, clock, event_bus=push_event_bus),
         set_status=SetStatus(item_repo, clock, event_bus=push_event_bus),
+        soft_delete_item=SoftDeleteItem(item_repo, clock, event_bus=push_event_bus),
+        restore_item=RestoreItem(item_repo, clock, event_bus=push_event_bus),
+        list_trash=ListTrash(item_repo, clock),
+        list_item_events=ListItemEvents(item_event_repo),
+        purge_expired_trash=PurgeExpiredTrash(item_repo, clock),
         archive_bought=ArchiveBought(item_repo, clock),
         list_recent_bought=ListRecentBought(item_repo),
         get_suggestions=GetSuggestions(item_repo),
@@ -164,6 +183,7 @@ def create_lifespan(settings: Settings):
             app_env=settings.app_env,
             backup_confirmed=settings.migration_backup_confirmed,
         )
+        await container.purge_expired_trash.execute()
         app.state.container = container
         app.state.db_engine = engine
         try:

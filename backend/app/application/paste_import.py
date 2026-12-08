@@ -4,7 +4,7 @@ import uuid
 from dataclasses import dataclass, replace
 from typing import Literal
 
-from app.application.items import validate_item_note
+from app.application.items import build_item_event, validate_item_note
 from app.domain.entities import Item
 from app.domain.enums import Category, ItemSource, ItemStatus, Urgency
 from app.domain.errors import NotFoundError, ValidationError
@@ -176,7 +176,15 @@ class ConfirmPaste:
                         assigned_by_member_id=merged_assigner,
                         updated_at=now,
                     )
-                    saved.append(await self._item_repo.update(updated))
+                    merge_event = build_item_event(
+                        household_id=household_id,
+                        item_id=existing.id,
+                        actor_member_id=current_member_id,
+                        event_type="item.edited",
+                        payload={"name": existing.name, "merged_from_paste": True},
+                        created_at=now,
+                    )
+                    saved.append(await self._item_repo.update(updated, event=merge_event))
                     continue
 
             existing_open = await self._item_repo.find_open_by_normalized_name(household_id, norm)
@@ -202,7 +210,15 @@ class ConfirmPaste:
                 created_at=now,
                 updated_at=now,
             )
-            saved.append(await self._item_repo.create(new_item))
+            add_event = build_item_event(
+                household_id=household_id,
+                item_id=new_item.id,
+                actor_member_id=current_member_id,
+                event_type="item.added",
+                payload={"name": new_item.name, "source": ItemSource.PASTE.value},
+                created_at=now,
+            )
+            saved.append(await self._item_repo.create(new_item, event=add_event))
 
         if saved and self._event_bus is not None:
             payload: dict[str, object] = {

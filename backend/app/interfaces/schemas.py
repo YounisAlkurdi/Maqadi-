@@ -4,7 +4,7 @@ from datetime import datetime
 
 from pydantic import BaseModel
 
-from app.domain.entities import Household, Item, Member
+from app.domain.entities import Household, Item, ItemEvent, Member
 from app.domain.enums import Category, ItemSource, ItemStatus, MemberRole, Urgency
 
 
@@ -129,6 +129,8 @@ class ItemOut(BaseModel):
     created_at: datetime
     updated_at: datetime
     bought_at: datetime | None
+    deleted_at: datetime | None = None
+    deleted_by_member_id: str | None = None
 
     @classmethod
     def from_domain(cls, item: Item) -> "ItemOut":
@@ -151,7 +153,39 @@ class ItemOut(BaseModel):
             created_at=item.created_at,
             updated_at=item.updated_at,
             bought_at=item.bought_at,
+            deleted_at=item.deleted_at,
+            deleted_by_member_id=item.deleted_by_member_id,
         )
+
+
+class ItemEventOut(BaseModel):
+    id: str
+    household_id: str
+    item_id: str | None
+    actor_member_id: str | None
+    event_type: str
+    payload_json: str
+    created_at: datetime
+
+    @classmethod
+    def from_domain(cls, ev: ItemEvent) -> "ItemEventOut":
+        return cls(
+            id=ev.id,
+            household_id=ev.household_id,
+            item_id=ev.item_id,
+            actor_member_id=ev.actor_member_id,
+            event_type=ev.event_type,
+            payload_json=ev.payload_json,
+            created_at=ev.created_at,
+        )
+
+
+class TrashListResponse(BaseModel):
+    items: list[ItemOut]
+
+
+class ItemEventListResponse(BaseModel):
+    events: list[ItemEventOut]
 
 
 class ListItemsResponse(BaseModel):

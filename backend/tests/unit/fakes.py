@@ -124,7 +124,12 @@ class FakeMemberRepo:
         return updated
 
     async def update_role(
-        self, household_id: str, member_id: str, role: MemberRole
+        self,
+        household_id: str,
+        member_id: str,
+        role: MemberRole,
+        *,
+        event: object = None,
     ) -> Member | None:
         member = self._by_id.get(member_id)
         if member is None or member.household_id != household_id:
@@ -146,7 +151,7 @@ class FakeItemRepo:
     def __init__(self) -> None:
         self._by_id: dict[str, Item] = {}
 
-    async def create(self, item: Item) -> Item:
+    async def create(self, item: Item, *, event: object = None) -> Item:
         if item.status == ItemStatus.OPEN and item.archived_at is None:
             existing = await self.find_open_by_normalized_name(
                 item.household_id, item.name_normalized
@@ -156,9 +161,13 @@ class FakeItemRepo:
         self._by_id[item.id] = item
         return item
 
-    async def get_by_id(self, household_id: str, item_id: str) -> Item | None:
+    async def get_by_id(
+        self, household_id: str, item_id: str, *, include_deleted: bool = False
+    ) -> Item | None:
         item = self._by_id.get(item_id)
         if item is None or item.household_id != household_id:
+            return None
+        if not include_deleted and item.deleted_at is not None:
             return None
         return item
 
@@ -171,6 +180,7 @@ class FakeItemRepo:
                 and item.name_normalized == name_normalized
                 and item.status == ItemStatus.OPEN
                 and item.archived_at is None
+                and item.deleted_at is None
             ):
                 return item
         return None
@@ -182,14 +192,18 @@ class FakeItemRepo:
         status: ItemStatus | None = None,
         include_archived: bool = False,
     ) -> list[Item]:
-        results = [i for i in self._by_id.values() if i.household_id == household_id]
+        results = [
+            i
+            for i in self._by_id.values()
+            if i.household_id == household_id and i.deleted_at is None
+        ]
         if status is not None:
             results = [i for i in results if i.status == status]
         if not include_archived:
             results = [i for i in results if i.archived_at is None]
         return results
 
-    async def update(self, item: Item) -> Item:
+    async def update(self, item: Item, *, event: object = None) -> Item:
         existing = await self.get_by_id(item.household_id, item.id)
         if existing is None:
             raise NotFoundError("Item not found")
