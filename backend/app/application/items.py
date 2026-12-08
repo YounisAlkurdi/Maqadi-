@@ -5,11 +5,11 @@ from dataclasses import dataclass, replace
 from datetime import timedelta
 
 from app.domain.entities import Item, Member
-from app.domain.enums import Category, ItemSource, ItemStatus, Urgency
+from app.domain.enums import Category, ItemSource, ItemStatus, MemberRole, Urgency
 from app.domain.errors import DuplicateItemError, ForbiddenError, NotFoundError, ValidationError
 from app.domain.normalize import normalize_ar
 from app.domain.permissions import Action, can
-from app.domain.ports import Clock, EventBus, ItemRepo
+from app.domain.ports import Clock, EventBus, ItemRepo, MemberRepo
 
 _UNSET = object()
 
@@ -92,6 +92,21 @@ class ListItemsResult:
     etag: str
 
 
+async def _validate_household_assignee(
+    member_repo: MemberRepo | None,
+    household_id: str,
+    assignee_member_id: str | None,
+) -> str | None:
+    if assignee_member_id is None:
+        return None
+    if member_repo is None:
+        return assignee_member_id
+    target = await member_repo.get_by_id(assignee_member_id)
+    if target is None or target.household_id != household_id:
+        raise NotFoundError("Member not found")
+    return target.id
+
+
 class ListItems:
     """List non-archived items for a household, sorted and tagged with an ETag."""
 
@@ -104,16 +119,23 @@ class ListItems:
         household_id: str,
         status: ItemStatus | None = None,
         sort: str = "default",
+        assignee_filter: str = "all",
+        actor_member_id: str | None = None,
     ) -> ListItemsResult:
         items = await self._item_repo.list_by_household(
             household_id,
             status=status,
             include_archived=False,
         )
+        if assignee_filter == "mine" and actor_member_id is not None:
+            items = [i for i in items if i.assigned_to_member_id == actor_member_id]
+        elif assignee_filter == "unassigned":
+            items = [i for i in items if i.assigned_to_member_id is None]
         sorted_items = sort_items(items, sort_mode=sort)
+        etag_mode = f"{sort}:{assignee_filter}" if assignee_filter != "all" else sort
         return ListItemsResult(
             items=sorted_items,
-            etag=compute_items_etag(sorted_items, sort_mode=sort),
+            etag=compute_items_etag(sorted_items, sort_mode=etag_mode),
         )
 
 
@@ -125,10 +147,12 @@ class AddItem:
         item_repo: ItemRepo,
         clock: Clock,
         event_bus: EventBus | None = None,
+        member_repo: MemberRepo | None = None,
     ) -> None:
         self._item_repo = item_repo
         self._clock = clock
         self._event_bus = event_bus
+        self._member_repo = member_repo
 
     async def execute(
         self,
@@ -141,6 +165,7 @@ class AddItem:
         category: Category = Category.OTHER,
         urgency: Urgency = Urgency.NORMAL,
         source: ItemSource = ItemSource.MANUAL,
+        assigned_to_member_id: str | None = None,
     ) -> Item:
         clean_name = validate_item_name(name)
         name_normalized = normalize_ar(clean_name)
@@ -154,6 +179,9 @@ class AddItem:
                 existing_item_id=existing.id,
             )
 
+        clean_assignee = await _validate_household_assignee(
+            self._member_repo, household_id, assigned_to_member_id
+        )
         now = self._clock.now()
         item = Item(
             id=str(uuid.uuid4()),
@@ -169,6 +197,8 @@ class AddItem:
             urgency=urgency,
             requested_by_member_id=member_id,
             added_by_member_id=member_id,
+            assigned_to_member_id=clean_assignee,
+            assigned_by_member_id=member_id if clean_assignee is not None else None,
             bought_by_member_id=None,
             source=source,
             created_at=now,
@@ -198,10 +228,12 @@ class UpdateItem:
         item_repo: ItemRepo,
         clock: Clock,
         event_bus: EventBus | None = None,
+        member_repo: MemberRepo | None = None,
     ) -> None:
         self._item_repo = item_repo
         self._clock = clock
         self._event_bus = event_bus
+        self._member_repo = member_repo
 
     async def execute(
         self,
@@ -214,6 +246,7 @@ class UpdateItem:
         note: str | None | object = _UNSET,
         category: Category | object = _UNSET,
         urgency: Urgency | object = _UNSET,
+        assigned_to_member_id: str | None | object = _UNSET,
     ) -> Item:
         item = await self._item_repo.get_by_id(household_id, item_id)
         if item is None:
@@ -261,6 +294,15 @@ class UpdateItem:
             assert isinstance(urgency, Urgency)
             new_urgency = urgency
 
+        new_assigned_to = item.assigned_to_member_id
+        new_assigned_by = item.assigned_by_member_id
+        if assigned_to_member_id is not _UNSET:
+            assert assigned_to_member_id is None or isinstance(assigned_to_member_id, str)
+            new_assigned_to = await _validate_household_assignee(
+                self._member_repo, household_id, assigned_to_member_id
+            )
+            new_assigned_by = actor.id if new_assigned_to is not None else None
+
         updated_item = replace(
             item,
             name=new_name,
@@ -269,6 +311,8 @@ class UpdateItem:
             note=new_note,
             category=new_category,
             urgency=new_urgency,
+            assigned_to_member_id=new_assigned_to,
+            assigned_by_member_id=new_assigned_by,
             updated_at=self._clock.now(),
         )
         saved = await self._item_repo.update(updated_item)
@@ -276,6 +320,78 @@ class UpdateItem:
         if self._event_bus is not None:
             await self._event_bus.publish(household_id, "item.updated", {"item_id": saved.id})
 
+        return saved
+
+
+class AssignItem:
+    """Assign an open item to a household member or clear its assignment."""
+
+    def __init__(
+        self,
+        item_repo: ItemRepo,
+        member_repo: MemberRepo,
+        clock: Clock,
+        event_bus: EventBus | None = None,
+    ) -> None:
+        self._item_repo = item_repo
+        self._member_repo = member_repo
+        self._clock = clock
+        self._event_bus = event_bus
+
+    async def execute(
+        self,
+        *,
+        household_id: str,
+        item_id: str,
+        actor: Member,
+        assignee_member_id: str | None,
+    ) -> Item:
+        item = await self._item_repo.get_by_id(household_id, item_id)
+        if item is None:
+            raise NotFoundError("Item not found")
+        if item.status != ItemStatus.OPEN:
+            raise ValidationError("لا يمكن تعيين غرض غير مطلوب", code="item_not_open")
+
+        if assignee_member_id is None:
+            if item.assigned_to_member_id is None:
+                return item
+            if not can(
+                actor,
+                Action.UNASSIGN_ITEM,
+                item,
+                assigner_id=item.assigned_by_member_id,
+                assignee_id=item.assigned_to_member_id,
+            ):
+                raise ForbiddenError("لا يمكنك إلغاء تعيين هذا الغرض")
+            updated = replace(
+                item,
+                assigned_to_member_id=None,
+                assigned_by_member_id=None,
+                updated_at=self._clock.now(),
+            )
+        else:
+            target_id = await _validate_household_assignee(
+                self._member_repo, household_id, assignee_member_id
+            )
+            if (
+                item.assigned_to_member_id is not None
+                and item.assigned_to_member_id != target_id
+                and actor.role != MemberRole.ADMIN
+                and not can(actor, Action.EDIT_ITEM, item)
+            ):
+                raise ForbiddenError("هذا الغرض معيّن لعضو آخر بالفعل")
+            if not can(actor, Action.ASSIGN_ITEM, item, assignee_id=target_id):
+                raise ForbiddenError("هاد الإجراء لمدير البيت أو صاحب الطلب فقط")
+            updated = replace(
+                item,
+                assigned_to_member_id=target_id,
+                assigned_by_member_id=actor.id,
+                updated_at=self._clock.now(),
+            )
+
+        saved = await self._item_repo.update(updated)
+        if self._event_bus is not None:
+            await self._event_bus.publish(household_id, "item.updated", {"item_id": saved.id})
         return saved
 
 

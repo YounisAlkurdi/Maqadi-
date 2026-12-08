@@ -7,7 +7,7 @@ from typing import Literal
 from app.application.items import validate_item_note
 from app.domain.entities import Item
 from app.domain.enums import Category, ItemSource, ItemStatus, Urgency
-from app.domain.errors import ValidationError
+from app.domain.errors import NotFoundError, ValidationError
 from app.domain.normalize import normalize_ar
 from app.domain.ports import Clock, EventBus, ItemExtractor, ItemRepo, MemberRepo
 
@@ -41,6 +41,7 @@ class ConfirmItemInput:
     urgency: Urgency = Urgency.NORMAL
     requested_by: str | None = None
     merge_with_item_id: str | None = None
+    assigned_to_member_id: str | None = None
 
 
 class PreviewPaste:
@@ -126,6 +127,7 @@ class ConfirmPaste:
     ) -> list[Item]:
         members = await self._member_repo.list_by_household(household_id)
         member_id_by_name = {m.display_name: m.id for m in members}
+        valid_member_ids = {m.id for m in members}
         now = self._clock.now()
         saved: list[Item] = []
 
@@ -148,6 +150,9 @@ class ConfirmPaste:
                 if entry.requested_by
                 else current_member_id
             )
+            assignee_id = entry.assigned_to_member_id
+            if assignee_id is not None and assignee_id not in valid_member_ids:
+                raise NotFoundError("Member not found")
 
             if entry.merge_with_item_id:
                 existing = await self._item_repo.get_by_id(household_id, entry.merge_with_item_id)
@@ -155,12 +160,20 @@ class ConfirmPaste:
                     merged_note = existing.note or entry_note
                     if qty and qty != existing.quantity_text:
                         merged_note = f"{merged_note} | {qty}" if merged_note else qty
+                    merged_assignee = existing.assigned_to_member_id or assignee_id
+                    merged_assigner = (
+                        existing.assigned_by_member_id
+                        if existing.assigned_to_member_id
+                        else (current_member_id if assignee_id else None)
+                    )
                     updated = replace(
                         existing,
                         note=merged_note,
                         urgency=Urgency.URGENT
                         if entry.urgency == Urgency.URGENT
                         else existing.urgency,
+                        assigned_to_member_id=merged_assignee,
+                        assigned_by_member_id=merged_assigner,
                         updated_at=now,
                     )
                     saved.append(await self._item_repo.update(updated))
@@ -182,6 +195,8 @@ class ConfirmPaste:
                 urgency=entry.urgency,
                 requested_by_member_id=requester_id,
                 added_by_member_id=current_member_id,
+                assigned_to_member_id=assignee_id,
+                assigned_by_member_id=current_member_id if assignee_id else None,
                 bought_by_member_id=None,
                 source=ItemSource.PASTE,
                 created_at=now,

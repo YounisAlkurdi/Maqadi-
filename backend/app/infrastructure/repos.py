@@ -64,6 +64,8 @@ def _to_item(row: ItemORM) -> Item:
         urgency=Urgency(row.urgency),
         requested_by_member_id=row.requested_by_member_id,
         added_by_member_id=row.added_by_member_id,
+        assigned_to_member_id=row.assigned_to_member_id,
+        assigned_by_member_id=row.assigned_by_member_id,
         bought_by_member_id=row.bought_by_member_id,
         source=ItemSource(row.source),
         created_at=_ensure_utc(row.created_at),
@@ -251,6 +253,22 @@ class SqlMemberRepo:
             row = (await session.execute(stmt)).scalar_one_or_none()
             if row is None:
                 return False
+            await session.execute(
+                update(ItemORM)
+                .where(
+                    ItemORM.household_id == household_id,
+                    ItemORM.assigned_to_member_id == member_id,
+                )
+                .values(assigned_to_member_id=None, assigned_by_member_id=None)
+            )
+            await session.execute(
+                update(ItemORM)
+                .where(
+                    ItemORM.household_id == household_id,
+                    ItemORM.assigned_by_member_id == member_id,
+                )
+                .values(assigned_by_member_id=None)
+            )
             await session.delete(row)
             await session.commit()
             return True
@@ -275,6 +293,8 @@ class SqlItemRepo:
             urgency=item.urgency.value,
             requested_by_member_id=item.requested_by_member_id,
             added_by_member_id=item.added_by_member_id,
+            assigned_to_member_id=item.assigned_to_member_id,
+            assigned_by_member_id=item.assigned_by_member_id,
             bought_by_member_id=item.bought_by_member_id,
             source=item.source.value,
             created_at=_ensure_utc(item.created_at),
@@ -350,6 +370,8 @@ class SqlItemRepo:
             row.status = item.status.value
             row.urgency = item.urgency.value
             row.requested_by_member_id = item.requested_by_member_id
+            row.assigned_to_member_id = item.assigned_to_member_id
+            row.assigned_by_member_id = item.assigned_by_member_id
             row.bought_by_member_id = item.bought_by_member_id
             row.source = item.source.value
             row.updated_at = _ensure_utc(item.updated_at)

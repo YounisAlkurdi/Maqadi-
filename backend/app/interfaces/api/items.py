@@ -7,6 +7,7 @@ from fastapi import APIRouter, Header, Query, Response, status
 from app.domain.enums import ItemStatus
 from app.interfaces.api.deps import AuthDep, ContainerDep
 from app.interfaces.schemas import (
+    AssignItemRequest,
     ClearBoughtRequest,
     ClearBoughtResponse,
     CreateItemRequest,
@@ -27,13 +28,16 @@ async def list_items(
     response: Response,
     item_status: Annotated[ItemStatus | None, Query(alias="status")] = None,
     sort: Annotated[Literal["default", "oldest", "newest"], Query()] = "default",
+    assignee_filter: Annotated[Literal["all", "mine", "unassigned"], Query(alias="filter")] = "all",
     if_none_match: Annotated[str | None, Header()] = None,
 ) -> ListItemsResponse | Response:
-    _, household = auth
+    member, household = auth
     result = await container.list_items.execute(
         household_id=household.id,
         status=item_status,
         sort=sort,
+        assignee_filter=assignee_filter,
+        actor_member_id=member.id,
     )
 
     if if_none_match is not None and if_none_match.strip() == result.etag:
@@ -58,6 +62,7 @@ async def create_item(
         note=body.note,
         category=body.category,
         urgency=body.urgency,
+        assigned_to_member_id=body.assigned_to_member_id,
     )
     return ItemOut.from_domain(item)
 
@@ -104,6 +109,8 @@ async def update_item(
         kwargs["category"] = body.category
     if "urgency" in fields and body.urgency is not None:
         kwargs["urgency"] = body.urgency
+    if "assigned_to_member_id" in fields:
+        kwargs["assigned_to_member_id"] = body.assigned_to_member_id
 
     item = await container.update_item.execute(
         household_id=household.id,
@@ -127,6 +134,39 @@ async def set_item_status(
         item_id=item_id,
         actor=member,
         status=body.status,
+    )
+    return ItemOut.from_domain(item)
+
+
+@router.post("/{item_id}/assign", response_model=ItemOut)
+async def assign_item(
+    item_id: str,
+    body: AssignItemRequest,
+    auth: AuthDep,
+    container: ContainerDep,
+) -> ItemOut:
+    member, household = auth
+    item = await container.assign_item.execute(
+        household_id=household.id,
+        item_id=item_id,
+        actor=member,
+        assignee_member_id=body.member_id,
+    )
+    return ItemOut.from_domain(item)
+
+
+@router.delete("/{item_id}/assign", response_model=ItemOut)
+async def unassign_item(
+    item_id: str,
+    auth: AuthDep,
+    container: ContainerDep,
+) -> ItemOut:
+    member, household = auth
+    item = await container.assign_item.execute(
+        household_id=household.id,
+        item_id=item_id,
+        actor=member,
+        assignee_member_id=None,
     )
     return ItemOut.from_domain(item)
 

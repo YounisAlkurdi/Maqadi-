@@ -75,6 +75,12 @@ class ItemORM(Base):
     added_by_member_id: Mapped[str | None] = mapped_column(
         String(36), ForeignKey("members.id", ondelete="SET NULL"), nullable=True
     )
+    assigned_to_member_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("members.id", ondelete="SET NULL"), nullable=True
+    )
+    assigned_by_member_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("members.id", ondelete="SET NULL"), nullable=True
+    )
     bought_by_member_id: Mapped[str | None] = mapped_column(
         String(36), ForeignKey("members.id", ondelete="SET NULL"), nullable=True
     )

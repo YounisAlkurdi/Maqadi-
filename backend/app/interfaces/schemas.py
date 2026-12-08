@@ -122,6 +122,8 @@ class ItemOut(BaseModel):
     urgency: Urgency
     requested_by_member_id: str | None
     added_by_member_id: str | None = None
+    assigned_to_member_id: str | None = None
+    assigned_by_member_id: str | None = None
     bought_by_member_id: str | None
     source: ItemSource
     created_at: datetime
@@ -142,6 +144,8 @@ class ItemOut(BaseModel):
             urgency=item.urgency,
             requested_by_member_id=item.requested_by_member_id,
             added_by_member_id=item.added_by_member_id,
+            assigned_to_member_id=item.assigned_to_member_id,
+            assigned_by_member_id=item.assigned_by_member_id,
             bought_by_member_id=item.bought_by_member_id,
             source=item.source,
             created_at=item.created_at,
@@ -164,6 +168,7 @@ class CreateItemRequest(BaseModel):
     note: str | None = None
     category: Category = Category.OTHER
     urgency: Urgency = Urgency.NORMAL
+    assigned_to_member_id: str | None = None
 
 
 class UpdateItemRequest(BaseModel):
@@ -172,6 +177,11 @@ class UpdateItemRequest(BaseModel):
     note: str | None = None
     category: Category | None = None
     urgency: Urgency | None = None
+    assigned_to_member_id: str | None = None
+
+
+class AssignItemRequest(BaseModel):
+    member_id: str | None = None
 
 
 class SetStatusRequest(BaseModel):
@@ -216,6 +226,7 @@ class ConfirmItemIn(BaseModel):
     urgency: Urgency = Urgency.NORMAL
     requested_by: str | None = None
     merge_with_item_id: str | None = None
+    assigned_to_member_id: str | None = None
 
 
 class PasteConfirmRequest(BaseModel):

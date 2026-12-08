@@ -63,6 +63,8 @@ class Item:
     bought_at: datetime | None = None
     archived_at: datetime | None = None
     added_by_member_id: str | None = None
+    assigned_to_member_id: str | None = None
+    assigned_by_member_id: str | None = None
 
     def transition_to(
         self,

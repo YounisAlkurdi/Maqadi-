@@ -1,4 +1,4 @@
-﻿import { confirmPaste, createItem, getSuggestions, listItems, previewPaste, setItemStatus, updateItem } from "../api.js";
+﻿import { assignItem, confirmPaste, createItem, getSuggestions, listItems, previewPaste, setItemStatus, unassignItem, updateItem } from "../api.js";
 import { CATEGORY_META, CATEGORY_ORDER } from "../components/categories.js";
 import { renderCategoryGroup } from "../components/category-group.js";
 import { suggestCategory } from "../components/keywords.js";
@@ -99,6 +99,7 @@ const state = {
   items: [],
   etag: null,
   sort: "default",
+  filter: "all",
   currentMember: null,
   membersById: new Map(),
   collapsedGroups: new Set(["__bought__"]),
@@ -115,6 +116,7 @@ const subtitleEl = document.getElementById("list-subtitle");
 const errorEl = document.getElementById("list-error");
 const contentEl = document.getElementById("list-content");
 const listSortEl = document.getElementById("list-sort");
+const listFiltersEl = document.getElementById("list-filters");
 const toastRoot = document.getElementById("toast-root");
 
 // Quick-add elements
@@ -124,6 +126,7 @@ const quickExtras = document.getElementById("quick-add-extras");
 const quickQty = document.getElementById("quick-add-qty");
 const quickNote = document.getElementById("quick-add-note");
 const quickCategory = document.getElementById("quick-add-category");
+const quickAssignee = document.getElementById("quick-add-assignee");
 const quickUrgentBtn = document.getElementById("quick-add-urgent");
 const quickMoreBtn = document.getElementById("quick-add-more");
 const quickError = document.getElementById("quick-add-error");
@@ -165,6 +168,7 @@ const editName = document.getElementById("edit-name");
 const editQty = document.getElementById("edit-qty");
 const editNote = document.getElementById("edit-note");
 const editCategory = document.getElementById("edit-category");
+const editAssignee = document.getElementById("edit-assignee");
 const editUrgentBtn = document.getElementById("edit-urgent");
 const editError = document.getElementById("edit-error");
 const editDeleteBtn = document.getElementById("edit-delete");
@@ -179,6 +183,23 @@ function populateCategorySelect(selectEl) {
     opt.textContent = CATEGORY_META[key].label;
     selectEl.appendChild(opt);
   }
+}
+
+function populateAssigneeSelect(selectEl, selectedId = "") {
+  if (!selectEl) return;
+  selectEl.replaceChildren();
+  const noneOpt = document.createElement("option");
+  noneOpt.value = "";
+  noneOpt.textContent = "غير معيّن";
+  selectEl.appendChild(noneOpt);
+  for (const member of state.membersById.values()) {
+    const opt = document.createElement("option");
+    opt.value = member.id;
+    const isMe = state.currentMember && state.currentMember.id === member.id;
+    opt.textContent = isMe ? `${member.display_name} (أنا)` : member.display_name;
+    selectEl.appendChild(opt);
+  }
+  selectEl.value = selectedId || "";
 }
 
 function renderEmptyState() {
@@ -199,19 +220,49 @@ function renderEmptyState() {
   return card;
 }
 
+function matchesAssigneeFilter(item) {
+  if (state.filter === "mine") {
+    return state.currentMember && item.assigned_to_member_id === state.currentMember.id;
+  }
+  if (state.filter === "unassigned") {
+    return !item.assigned_to_member_id;
+  }
+  return true;
+}
+
 function renderList() {
-  const openItems = state.items.filter((i) => i.status === "open");
-  const boughtItems = state.items.filter((i) => i.status === "bought");
+  const allOpenItems = state.items.filter((i) => i.status === "open");
+  const openItems = allOpenItems.filter(matchesAssigneeFilter);
+  const boughtItems =
+    state.filter === "all"
+      ? state.items.filter((i) => i.status === "bought")
+      : state.filter === "mine"
+        ? state.items.filter((i) => i.status === "bought" && matchesAssigneeFilter(i))
+        : [];
 
   subtitleEl.textContent =
-    openItems.length === 0
+    allOpenItems.length === 0
       ? "لا توجد أغراض مطلوبة"
-      : `${openItems.length} أغراض مطلوبة`;
+      : `${allOpenItems.length} أغراض مطلوبة`;
 
   contentEl.replaceChildren();
 
-  if (openItems.length === 0 && boughtItems.length === 0) {
+  if (state.items.length === 0) {
     contentEl.appendChild(renderEmptyState());
+    return;
+  }
+
+  if (openItems.length === 0 && boughtItems.length === 0) {
+    const card = document.createElement("section");
+    card.className = "card empty-state";
+    const title = document.createElement("h2");
+    title.className = "empty-state-title";
+    title.textContent =
+      state.filter === "mine"
+        ? "لا توجد أغراض معيّنة لك حالياً"
+        : "لا توجد أغراض غير معيّنة حالياً";
+    card.appendChild(title);
+    contentEl.appendChild(card);
     return;
   }
 
@@ -237,6 +288,7 @@ function renderList() {
         },
         onToggleItem: handleToggleItem,
         onEditItem: openEditDialog,
+        onAssignItem: handleAssignItem,
       })
     );
   }
@@ -259,8 +311,24 @@ function renderList() {
         },
         onToggleItem: handleToggleItem,
         onEditItem: openEditDialog,
+        onAssignItem: handleAssignItem,
       })
     );
+  }
+}
+
+async function handleAssignItem(item, memberId) {
+  try {
+    errorEl.hidden = true;
+    const updated = memberId
+      ? await assignItem(item.id, memberId)
+      : await unassignItem(item.id);
+    state.items = state.items.map((i) => (i.id === updated.id ? updated : i));
+    state.etag = null;
+    renderList();
+  } catch (err) {
+    errorEl.textContent = err.message || "تعذر تحديث التعيين.";
+    errorEl.hidden = false;
   }
 }
 
@@ -314,6 +382,7 @@ async function submitQuickAdd({ keepOpen = false } = {}) {
       note: quickNote.value.trim() || null,
       category: quickCategory.value || "other",
       urgency: state.quickUrgent ? "urgent" : "normal",
+      assigned_to_member_id: quickAssignee.value || null,
     });
     state.items = [created, ...state.items];
     state.etag = null;
@@ -323,6 +392,7 @@ async function submitQuickAdd({ keepOpen = false } = {}) {
     quickName.value = "";
     quickQty.value = "";
     quickNote.value = "";
+    quickAssignee.value = "";
     state.quickUrgent = false;
     state.quickCategoryTouched = false;
     quickUrgentBtn.setAttribute("aria-pressed", "false");
@@ -351,6 +421,7 @@ function openEditDialog(item) {
   editQty.value = item.quantity_text || "";
   editNote.value = item.note || "";
   editCategory.value = item.category || "other";
+  populateAssigneeSelect(editAssignee, item.assigned_to_member_id || "");
   state.editUrgent = item.urgency === "urgent";
   editUrgentBtn.setAttribute("aria-pressed", String(state.editUrgent));
   editError.hidden = true;
@@ -446,6 +517,7 @@ editForm.addEventListener("submit", async (e) => {
       note: editNote.value.trim() || null,
       category: editCategory.value,
       urgency: state.editUrgent ? "urgent" : "normal",
+      assigned_to_member_id: editAssignee.value || null,
     });
     state.items = state.items.map((i) => (i.id === updated.id ? updated : i));
     state.etag = null;
@@ -536,6 +608,20 @@ listSortEl.addEventListener("change", () => {
   fetchItems({ force: true });
 });
 
+if (listFiltersEl) {
+  listFiltersEl.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-filter]");
+    if (!btn) return;
+    state.filter = btn.dataset.filter || "all";
+    for (const chip of listFiltersEl.querySelectorAll("[data-filter]")) {
+      const active = chip === btn;
+      chip.classList.toggle("is-active", active);
+      chip.setAttribute("aria-pressed", String(active));
+    }
+    renderList();
+  });
+}
+
 async function init() {
   if (!requireAuth()) return;
   populateCategorySelect(quickCategory);
@@ -547,6 +633,8 @@ async function init() {
   if (me && Array.isArray(me.members)) {
     state.membersById = new Map(me.members.map((m) => [m.id, m]));
   }
+  populateAssigneeSelect(quickAssignee);
+  populateAssigneeSelect(editAssignee);
   buildAutocomplete(quickName);
   loadSuggestions();
   await fetchItems({ force: true });
@@ -665,9 +753,18 @@ function renderPastePreview(data) {
       state.pastePreviewItems[idx].note = noteInput.value.trim() || null;
     });
 
+    const assigneeSelect = document.createElement("select");
+    assigneeSelect.className = "input paste-assignee-select";
+    assigneeSelect.setAttribute("aria-label", `من يجيب ${item.name}`);
+    populateAssigneeSelect(assigneeSelect);
+    assigneeSelect.addEventListener("change", () => {
+      state.pastePreviewItems[idx].assigned_to_member_id = assigneeSelect.value || null;
+    });
+
     info.appendChild(title);
     info.appendChild(meta);
     info.appendChild(noteInput);
+    info.appendChild(assigneeSelect);
     row.appendChild(cb);
     row.appendChild(info);
     pastePreviewList.appendChild(row);

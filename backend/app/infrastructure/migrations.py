@@ -101,11 +101,23 @@ async def _m0004_member_tokens(conn: AsyncConnection) -> None:
     )
 
 
+async def _m0005_item_assignee(conn: AsyncConnection) -> None:
+    """Add nullable assigned_to_member_id and assigned_by_member_id columns on items."""
+    columns = await conn.run_sync(
+        lambda sync_conn: {col["name"] for col in inspect(sync_conn).get_columns("items")}
+    )
+    if "assigned_to_member_id" not in columns:
+        await conn.execute(text("ALTER TABLE items ADD COLUMN assigned_to_member_id VARCHAR(36)"))
+    if "assigned_by_member_id" not in columns:
+        await conn.execute(text("ALTER TABLE items ADD COLUMN assigned_by_member_id VARCHAR(36)"))
+
+
 MIGRATIONS: tuple[Migration, ...] = (
     Migration(version=1, name="r1_baseline", apply=_m0001_r1_baseline),
     Migration(version=2, name="recovery_key_hash", apply=_m0002_recovery_key_hash),
     Migration(version=3, name="item_added_by", apply=_m0003_item_added_by),
     Migration(version=4, name="member_tokens", apply=_m0004_member_tokens),
+    Migration(version=5, name="item_assignee", apply=_m0005_item_assignee),
 )
 
 

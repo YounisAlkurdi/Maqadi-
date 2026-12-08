@@ -70,6 +70,8 @@
             <input id="quick-add-note" class="input" type="text" maxlength="200" placeholder="ملاحظة (اختياري)">
             <label for="quick-add-category" class="sr-only">التصنيف</label>
             <select id="quick-add-category" class="input"></select>
+            <label for="quick-add-assignee" class="sr-only">من يجيبه</label>
+            <select id="quick-add-assignee" class="input"></select>
             <button type="button" id="quick-add-urgent" class="toggle-chip" aria-pressed="false">مستعجل</button>
             <button type="button" id="quick-add-more" class="btn btn-secondary">أضف وكمّل</button>
           </div>
@@ -82,6 +84,12 @@
             </div>
           </div>
         </form>
+
+        <div id="list-filters" class="list-filters" role="group" aria-label="تصفية القائمة">
+          <button type="button" class="filter-chip is-active" data-filter="all" aria-pressed="true">الكل</button>
+          <button type="button" class="filter-chip" data-filter="mine" aria-pressed="false">أغراضي</button>
+          <button type="button" class="filter-chip" data-filter="unassigned" aria-pressed="false">غير معيّنة</button>
+        </div>
 
         <div id="list-error" class="alert-error" role="alert" hidden></div>
         <div id="list-content" class="main-column"></div>
@@ -112,6 +120,10 @@
       <div class="field">
         <label for="edit-category" class="field-label">التصنيف</label>
         <select id="edit-category" class="input"></select>
+      </div>
+      <div class="field">
+        <label for="edit-assignee" class="field-label">من يجيبه</label>
+        <select id="edit-assignee" class="input"></select>
       </div>
       <div>
         <button type="button" id="edit-urgent" class="toggle-chip" aria-pressed="false">مستعجل</button>

@@ -1,5 +1,5 @@
-import { listItems, setItemStatus } from "../api.js";
-import { CATEGORY_ORDER } from "../components/categories.js";
+import { assignItem, listItems, setItemStatus, unassignItem } from "../api.js";
+import { CATEGORY_META, CATEGORY_ORDER } from "../components/categories.js";
 import { renderCategoryGroup } from "../components/category-group.js";
 import { showToast } from "../components/toast.js";
 import { requireAuth } from "../guard.js";
@@ -10,12 +10,15 @@ const POLL_INTERVAL_MS = 5000;
 const state = {
   items: [],
   etag: null,
+  mineOnly: false,
+  currentMember: null,
   membersById: new Map(),
   collapsedGroups: new Set(["__bought__"]),
   pollTimer: null,
 };
 
 const subtitleEl = document.getElementById("shop-subtitle");
+const mineOnlyBtn = document.getElementById("shop-mine-only");
 const errorEl = document.getElementById("shop-error");
 const contentEl = document.getElementById("shop-content");
 const progressCard = document.getElementById("shop-progress-card");
@@ -43,18 +46,24 @@ function updateProgress(openCount, boughtCount) {
 function renderShop() {
   contentEl.replaceChildren();
 
-  const openItems = state.items.filter((i) => i.status === "open");
-  const boughtItems = state.items.filter((i) => i.status === "bought");
+  const visibleItems =
+    state.mineOnly && state.currentMember
+      ? state.items.filter((i) => i.assigned_to_member_id === state.currentMember.id)
+      : state.items;
+  const openItems = visibleItems.filter((i) => i.status === "open");
+  const boughtItems = visibleItems.filter((i) => i.status === "bought");
 
   updateProgress(openItems.length, boughtItems.length);
 
   if (openItems.length === 0 && boughtItems.length === 0) {
-    subtitleEl.textContent = "لا توجد أغراض في القائمة";
+    subtitleEl.textContent = state.mineOnly ? "لا توجد أغراض معيّنة لك" : "لا توجد أغراض في القائمة";
     const card = document.createElement("div");
     card.className = "card shop-empty-card";
     const msg = document.createElement("p");
     msg.className = "page-subtitle";
-    msg.textContent = "كل شيء تمام! ما في أغراض مفتوحة للتسوق.";
+    msg.textContent = state.mineOnly
+      ? "لا توجد أغراض معيّنة لك حالياً."
+      : "كل شيء تمام! ما في أغراض مفتوحة للتسوق.";
     const link = document.createElement("a");
     link.href = "list.html";
     link.className = "btn btn-primary";
@@ -83,22 +92,25 @@ function renderShop() {
   for (const cat of CATEGORY_ORDER) {
     const groupItems = byCategory.get(cat);
     if (!groupItems || groupItems.length === 0) continue;
+    const meta = CATEGORY_META[cat] || { label: "أخرى" };
     contentEl.appendChild(
       renderCategoryGroup({
-        category: cat,
+        title: meta.label,
         items: groupItems,
         membersById: state.membersById,
+        currentMember: state.currentMember,
         collapsed: state.collapsedGroups.has(cat),
-        onToggleCollapse: (key) => {
-          if (state.collapsedGroups.has(key)) {
-            state.collapsedGroups.delete(key);
+        onToggleCollapse: () => {
+          if (state.collapsedGroups.has(cat)) {
+            state.collapsedGroups.delete(cat);
           } else {
-            state.collapsedGroups.add(key);
+            state.collapsedGroups.add(cat);
           }
           renderShop();
         },
         onToggleItem: handleToggleItem,
         onEditItem: null,
+        onAssignItem: handleAssignItem,
       })
     );
   }
@@ -106,23 +118,39 @@ function renderShop() {
   if (boughtItems.length > 0) {
     contentEl.appendChild(
       renderCategoryGroup({
-        category: "__bought__",
         title: "تم شراؤها",
         items: boughtItems,
         membersById: state.membersById,
+        currentMember: state.currentMember,
         collapsed: state.collapsedGroups.has("__bought__"),
-        onToggleCollapse: (key) => {
-          if (state.collapsedGroups.has(key)) {
-            state.collapsedGroups.delete(key);
+        onToggleCollapse: () => {
+          if (state.collapsedGroups.has("__bought__")) {
+            state.collapsedGroups.delete("__bought__");
           } else {
-            state.collapsedGroups.add(key);
+            state.collapsedGroups.add("__bought__");
           }
           renderShop();
         },
         onToggleItem: handleToggleItem,
         onEditItem: null,
+        onAssignItem: handleAssignItem,
       })
     );
+  }
+}
+
+async function handleAssignItem(item, memberId) {
+  try {
+    errorEl.hidden = true;
+    const updated = memberId
+      ? await assignItem(item.id, memberId)
+      : await unassignItem(item.id);
+    state.items = state.items.map((i) => (i.id === updated.id ? updated : i));
+    state.etag = null;
+    renderShop();
+  } catch (err) {
+    errorEl.textContent = err.message || "تعذر تحديث التعيين";
+    errorEl.hidden = false;
   }
 }
 
@@ -201,9 +229,20 @@ window.addEventListener("pageshow", (event) => {
   }
 });
 
+if (mineOnlyBtn) {
+  mineOnlyBtn.addEventListener("click", () => {
+    state.mineOnly = !state.mineOnly;
+    mineOnlyBtn.setAttribute("aria-pressed", String(state.mineOnly));
+    renderShop();
+  });
+}
+
 async function init() {
   if (!requireAuth()) return;
   const me = await initShell("shop");
+  if (me) {
+    state.currentMember = me.member || null;
+  }
   if (me && Array.isArray(me.members)) {
     state.membersById = new Map(me.members.map((m) => [m.id, m]));
   }

@@ -50,11 +50,15 @@ def can(
         Action.ADD_ITEM,
         Action.PASTE_IMPORT,
         Action.MARK_BOUGHT,
-        Action.ASSIGN_ITEM,
         Action.MANAGE_RECURRING,
         Action.ADD_COMMENT,
     ):
         return True
+
+    if action == Action.ASSIGN_ITEM:
+        if assignee_id is None or assignee_id == actor.id or item is None:
+            return True
+        return _item_creator_id(item) == actor.id
 
     if action in (Action.CLEAR_BOUGHT, Action.VIEW_TRASH_HISTORY, Action.MANAGE_HOUSEHOLD):
         return False

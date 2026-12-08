@@ -101,5 +101,10 @@ def test_member_unassign_and_delete_comment_ownership() -> None:
     assert can(member, Action.UNASSIGN_ITEM, assigner_id="m-2", assignee_id="m-1")
     assert not can(member, Action.UNASSIGN_ITEM, assigner_id="m-2", assignee_id="m-3")
 
+    # Self-assign allowed on any item; assigning to another requires creator or admin.
+    assert can(member, Action.ASSIGN_ITEM, _item(requested_by="m-2"), assignee_id="m-1")
+    assert can(member, Action.ASSIGN_ITEM, _item(requested_by="m-1"), assignee_id="m-2")
+    assert not can(member, Action.ASSIGN_ITEM, _item(requested_by="m-2"), assignee_id="m-3")
+
     assert can(member, Action.DELETE_COMMENT, owner_id="m-1")
     assert not can(member, Action.DELETE_COMMENT, owner_id="m-2")

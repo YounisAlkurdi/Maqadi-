@@ -153,6 +153,21 @@ export async function updateItem(itemId, body) {
   return res.data;
 }
 
+export async function assignItem(itemId, memberId) {
+  const res = await apiRequest(`/items/${encodeURIComponent(itemId)}/assign`, {
+    method: "POST",
+    body: JSON.stringify({ member_id: memberId }),
+  });
+  return res.data;
+}
+
+export async function unassignItem(itemId) {
+  const res = await apiRequest(`/items/${encodeURIComponent(itemId)}/assign`, {
+    method: "DELETE",
+  });
+  return res.data;
+}
+
 export async function previewPaste(text) {
   const res = await apiRequest("/paste/preview", {
     method: "POST",

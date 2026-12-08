@@ -13,7 +13,20 @@ function canUndoBought(currentMember, item) {
   return item.bought_by_member_id === currentMember.id;
 }
 
-export function renderItemRow(item, membersById, { onToggle, onEdit, currentMember = null }) {
+function canUnassignItem(currentMember, item) {
+  if (!currentMember) return false;
+  if (currentMember.role === "admin") return true;
+  return (
+    item.assigned_to_member_id === currentMember.id ||
+    item.assigned_by_member_id === currentMember.id
+  );
+}
+
+export function renderItemRow(
+  item,
+  membersById,
+  { onToggle, onEdit, onAssign = null, currentMember = null }
+) {
   const isBought = item.status === "bought";
   const row = document.createElement("li");
   row.className = isBought ? "item-row item-row--bought" : "item-row";
@@ -105,6 +118,43 @@ export function renderItemRow(item, membersById, { onToggle, onEdit, currentMemb
 
   const meta = document.createElement("div");
   meta.className = "item-meta";
+
+  const assignee = item.assigned_to_member_id
+    ? membersById.get(item.assigned_to_member_id)
+    : null;
+  if (!isBought && assignee) {
+    const chip = document.createElement("span");
+    chip.className = "assignee-chip";
+    const dot = document.createElement("span");
+    dot.className = "member-dot";
+    dot.style.backgroundColor = assignee.color;
+    dot.setAttribute("aria-hidden", "true");
+    chip.appendChild(dot);
+
+    const isMine = currentMember && currentMember.id === assignee.id;
+    const label = document.createElement("span");
+    label.textContent = isMine ? "أنا بجيبه" : `بيجيبه ${assignee.display_name}`;
+    chip.appendChild(label);
+
+    if (onAssign && canUnassignItem(currentMember, item)) {
+      const clearBtn = document.createElement("button");
+      clearBtn.type = "button";
+      clearBtn.className = "assignee-unassign-btn";
+      clearBtn.setAttribute("aria-label", `إلغاء تعيين ${item.name}`);
+      clearBtn.textContent = "✕";
+      clearBtn.addEventListener("click", () => onAssign(item, null));
+      chip.appendChild(clearBtn);
+    }
+    meta.appendChild(chip);
+  } else if (!isBought && !item.assigned_to_member_id && onAssign && currentMember) {
+    const claimBtn = document.createElement("button");
+    claimBtn.type = "button";
+    claimBtn.className = "btn-claim-item";
+    claimBtn.textContent = "أنا بجيبه";
+    claimBtn.addEventListener("click", () => onAssign(item, currentMember.id));
+    meta.appendChild(claimBtn);
+  }
+
   meta.appendChild(timingEl);
 
   if (onEdit && canEditItem(currentMember, item)) {

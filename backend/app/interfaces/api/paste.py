@@ -63,6 +63,7 @@ async def confirm_paste(
             urgency=i.urgency,
             requested_by=i.requested_by,
             merge_with_item_id=i.merge_with_item_id,
+            assigned_to_member_id=i.assigned_to_member_id,
         )
         for i in body.items
     ]

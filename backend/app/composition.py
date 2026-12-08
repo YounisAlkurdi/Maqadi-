@@ -20,6 +20,7 @@ from app.application.households import (
 from app.application.items import (
     AddItem,
     ArchiveBought,
+    AssignItem,
     GetSuggestions,
     ListItems,
     ListRecentBought,
@@ -72,6 +73,7 @@ class AppContainer:
     list_items: ListItems
     add_item: AddItem
     update_item: UpdateItem
+    assign_item: AssignItem
     set_status: SetStatus
     archive_bought: ArchiveBought
     list_recent_bought: ListRecentBought
@@ -132,8 +134,9 @@ def build_container(settings: Settings) -> tuple[AppContainer, object]:
         rotate_recovery_key=RotateRecoveryKey(member_repo),
         recover_session=RecoverSession(household_repo, member_repo, rate_limiter),
         list_items=ListItems(item_repo),
-        add_item=AddItem(item_repo, clock, event_bus=push_event_bus),
-        update_item=UpdateItem(item_repo, clock),
+        add_item=AddItem(item_repo, clock, event_bus=push_event_bus, member_repo=member_repo),
+        update_item=UpdateItem(item_repo, clock, member_repo=member_repo),
+        assign_item=AssignItem(item_repo, member_repo, clock, event_bus=push_event_bus),
         set_status=SetStatus(item_repo, clock, event_bus=push_event_bus),
         archive_bought=ArchiveBought(item_repo, clock),
         list_recent_bought=ListRecentBought(item_repo),

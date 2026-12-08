@@ -9,6 +9,7 @@ export function renderCategoryGroup({
   onToggleCollapse,
   onToggleItem,
   onEditItem,
+  onAssignItem = null,
 }) {
   const section = document.createElement("section");
   section.className = "card category-group";
@@ -51,6 +52,7 @@ export function renderCategoryGroup({
         renderItemRow(item, membersById, {
           onToggle: onToggleItem,
           onEdit: onEditItem,
+          onAssign: onAssignItem,
           currentMember,
         })
       );
