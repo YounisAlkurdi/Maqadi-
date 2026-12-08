@@ -230,9 +230,24 @@ function matchesAssigneeFilter(item) {
   return true;
 }
 
+function sortClientItems(items, sortMode) {
+  const copy = [...items];
+  if (sortMode === "newest") {
+    return copy.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+  }
+  if (sortMode === "oldest") {
+    return copy.sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+  }
+  return copy.sort((a, b) => {
+    const urgDiff = (a.urgency === "urgent" ? 0 : 1) - (b.urgency === "urgent" ? 0 : 1);
+    if (urgDiff !== 0) return urgDiff;
+    return new Date(a.created_at) - new Date(b.created_at);
+  });
+}
+
 function renderList() {
   const allOpenItems = state.items.filter((i) => i.status === "open");
-  const openItems = allOpenItems.filter(matchesAssigneeFilter);
+  const openItems = sortClientItems(allOpenItems.filter(matchesAssigneeFilter), state.sort);
   const boughtItems =
     state.filter === "all"
       ? state.items.filter((i) => i.status === "bought")
@@ -266,31 +281,49 @@ function renderList() {
     return;
   }
 
-  for (const catKey of CATEGORY_ORDER) {
-    const groupItems = openItems.filter((i) => i.category === catKey);
-    if (groupItems.length === 0) continue;
+  if (state.sort === "oldest" || state.sort === "newest") {
+    if (openItems.length > 0) {
+      contentEl.appendChild(
+        renderCategoryGroup({
+          title: state.sort === "oldest" ? "الأقدم أولاً" : "الأحدث أولاً",
+          items: openItems,
+          membersById: state.membersById,
+          currentMember: state.currentMember,
+          collapsed: false,
+          onToggleCollapse: () => {},
+          onToggleItem: handleToggleItem,
+          onEditItem: openEditDialog,
+          onAssignItem: handleAssignItem,
+        })
+      );
+    }
+  } else {
+    for (const catKey of CATEGORY_ORDER) {
+      const groupItems = openItems.filter((i) => i.category === catKey);
+      if (groupItems.length === 0) continue;
 
-    const meta = CATEGORY_META[catKey] || { label: "أخرى" };
-    contentEl.appendChild(
-      renderCategoryGroup({
-        title: meta.label,
-        items: groupItems,
-        membersById: state.membersById,
-        currentMember: state.currentMember,
-        collapsed: state.collapsedGroups.has(catKey),
-        onToggleCollapse: () => {
-          if (state.collapsedGroups.has(catKey)) {
-            state.collapsedGroups.delete(catKey);
-          } else {
-            state.collapsedGroups.add(catKey);
-          }
-          renderList();
-        },
-        onToggleItem: handleToggleItem,
-        onEditItem: openEditDialog,
-        onAssignItem: handleAssignItem,
-      })
-    );
+      const meta = CATEGORY_META[catKey] || { label: "أخرى" };
+      contentEl.appendChild(
+        renderCategoryGroup({
+          title: meta.label,
+          items: groupItems,
+          membersById: state.membersById,
+          currentMember: state.currentMember,
+          collapsed: state.collapsedGroups.has(catKey),
+          onToggleCollapse: () => {
+            if (state.collapsedGroups.has(catKey)) {
+              state.collapsedGroups.delete(catKey);
+            } else {
+              state.collapsedGroups.add(catKey);
+            }
+            renderList();
+          },
+          onToggleItem: handleToggleItem,
+          onEditItem: openEditDialog,
+          onAssignItem: handleAssignItem,
+        })
+      );
+    }
   }
 
   if (boughtItems.length > 0) {
@@ -558,7 +591,7 @@ editDeleteBtn.addEventListener("click", async () => {
 async function fetchItems({ force = false } = {}) {
   try {
     errorEl.hidden = true;
-    const res = await listItems(force ? null : state.etag, state.sort);
+    const res = await listItems(force ? null : state.etag);
     if (res.notModified) return;
     state.items = res.data.items;
     state.etag = res.etag;
@@ -604,8 +637,7 @@ window.addEventListener("pageshow", (event) => {
 
 listSortEl.addEventListener("change", () => {
   state.sort = listSortEl.value || "default";
-  state.etag = null;
-  fetchItems({ force: true });
+  renderList();
 });
 
 if (listFiltersEl) {
