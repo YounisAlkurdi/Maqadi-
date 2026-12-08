@@ -5,6 +5,7 @@ import {
   getVapidPublicKey,
   removeMember,
   rotateInviteCode,
+  rotateRecoveryKey,
   sendTestPush,
 } from "../api.js";
 import { showToast } from "../components/toast.js";
@@ -32,6 +33,12 @@ const removeCloseBtn = document.getElementById("remove-dialog-close");
 const removeCancelBtn = document.getElementById("remove-dialog-cancel");
 const removeConfirmBtn = document.getElementById("remove-dialog-confirm");
 const logoutBackdrop = document.getElementById("logout-dialog-backdrop");
+const logoutMessageEl = document.getElementById("logout-dialog-message");
+const logoutRecoverySection = document.getElementById("logout-recovery-section");
+const logoutRecoveryCodeEl = document.getElementById("logout-recovery-code");
+const logoutCopyRecoveryBtn = document.getElementById("logout-copy-recovery");
+const logoutRecoveryAck = document.getElementById("logout-recovery-ack");
+const logoutInviteBox = document.getElementById("logout-invite-box");
 const logoutInviteCodeEl = document.getElementById("logout-invite-code");
 const logoutCopyCodeBtn = document.getElementById("logout-copy-code");
 const logoutCloseBtn = document.getElementById("logout-dialog-close");
@@ -175,19 +182,67 @@ function formatCode(code) {
   return `${code.slice(0, 4)}-${code.slice(4)}`;
 }
 
-function openLogoutDialog() {
+let currentRecoveryKey = "";
+let recoveryKeyCopied = false;
+
+function updateLogoutConfirmState() {
+  logoutConfirmBtn.disabled = !(recoveryKeyCopied && logoutRecoveryAck.checked);
+}
+
+async function openLogoutDialog() {
   const adminCount = currentMembers.filter((m) => m.role === "admin").length;
   const soleAdminWithOthers = currentIsAdmin && adminCount <= 1 && currentMembers.length > 1;
-  const subtitle = logoutBackdrop.querySelector(".page-subtitle");
-  if (subtitle) {
-    subtitle.textContent = soleAdminWithOthers
-      ? "تنبيه: أنت المدير الوحيد للبيت حالياً — يُفضّل ترقية فرد آخر لمدير قبل تسجيل الخروج:"
-      : "عند تسجيل الخروج ستفقد الجلسة على هذا المتصفح. للعودة لاحقاً، اطلب من مدير البيت إزالة عضويتك القديمة ثم ادخل بكود البيت:";
-  }
+
+  currentRecoveryKey = "";
+  recoveryKeyCopied = false;
+  logoutRecoveryAck.checked = false;
   logoutInviteCodeEl.textContent = formatCode(currentInviteCode) || "----";
+
+  if (soleAdminWithOthers) {
+    logoutMessageEl.textContent =
+      "لا يمكنك تسجيل الخروج وأنت المدير الوحيد للبيت مع وجود أعضاء. رقِّ فرداً آخر لمدير البيت أولاً.";
+    logoutRecoverySection.hidden = true;
+    logoutInviteBox.hidden = true;
+    logoutConfirmBtn.hidden = true;
+    logoutBackdrop.hidden = false;
+    logoutCancelBtn.focus();
+    return;
+  }
+
+  logoutMessageEl.textContent =
+    "للعودة لحسابك لاحقاً من أي جهاز، انسخ مفتاح الاسترداد وأكّد حفظه قبل الخروج:";
+  logoutRecoverySection.hidden = false;
+  logoutInviteBox.hidden = false;
+  logoutConfirmBtn.hidden = false;
+  logoutConfirmBtn.disabled = true;
+  logoutRecoveryCodeEl.textContent = "جاري التوليد…";
+  logoutCopyRecoveryBtn.disabled = true;
   logoutBackdrop.hidden = false;
   logoutCancelBtn.focus();
+
+  try {
+    const res = await rotateRecoveryKey();
+    currentRecoveryKey = res.recovery_key || "";
+    logoutRecoveryCodeEl.textContent = currentRecoveryKey || "تعذر التوليد";
+    logoutCopyRecoveryBtn.disabled = !currentRecoveryKey;
+  } catch {
+    logoutRecoveryCodeEl.textContent = "تعذر توليد المفتاح";
+  }
 }
+
+logoutCopyRecoveryBtn.addEventListener("click", async () => {
+  if (!currentRecoveryKey) return;
+  try {
+    await navigator.clipboard.writeText(currentRecoveryKey);
+    notify("تم نسخ مفتاح الاسترداد");
+  } catch {
+    notify(`انسخ المفتاح يدوياً: ${currentRecoveryKey}`);
+  }
+  recoveryKeyCopied = true;
+  updateLogoutConfirmState();
+});
+
+logoutRecoveryAck.addEventListener("change", updateLogoutConfirmState);
 
 function closeLogoutDialog() {
   logoutBackdrop.hidden = true;

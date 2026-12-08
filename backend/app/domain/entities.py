@@ -30,6 +30,7 @@ class Member:
     token_hash: str
     created_at: datetime
     role: MemberRole = MemberRole.MEMBER
+    recovery_key_hash: str | None = None
 
 
 @dataclass(frozen=True)

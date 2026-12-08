@@ -65,6 +65,7 @@ class CreateHouseholdResponse(BaseModel):
     member: MemberOut
     member_token: str
     invite_code: str
+    recovery_key: str
 
 
 class JoinHouseholdRequest(BaseModel):
@@ -77,6 +78,22 @@ class JoinHouseholdResponse(BaseModel):
     household: HouseholdOut
     member: MemberOut
     member_token: str
+    recovery_key: str
+
+
+class RecoverSessionRequest(BaseModel):
+    recovery_key: str
+
+
+class RecoverSessionResponse(BaseModel):
+    household: HouseholdOut
+    member: MemberOut
+    member_token: str
+    recovery_key: str
+
+
+class RecoveryKeyResponse(BaseModel):
+    recovery_key: str
 
 
 class RotateInviteResponse(BaseModel):

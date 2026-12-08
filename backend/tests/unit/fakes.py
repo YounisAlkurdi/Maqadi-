@@ -69,6 +69,12 @@ class FakeMemberRepo:
                 return member
         return None
 
+    async def get_by_recovery_key_hash(self, recovery_key_hash: str) -> Member | None:
+        for member in self._by_id.values():
+            if member.recovery_key_hash == recovery_key_hash:
+                return member
+        return None
+
     async def list_by_household(self, household_id: str) -> list[Member]:
         return sorted(
             (m for m in self._by_id.values() if m.household_id == household_id),
@@ -84,6 +90,30 @@ class FakeMemberRepo:
             color=color,
             token_hash=token_hash,
             created_at=existing.created_at,
+        )
+        self._by_id[member_id] = updated
+        return updated
+
+    async def update_recovery_key_hash(
+        self, household_id: str, member_id: str, recovery_key_hash: str
+    ) -> Member | None:
+        member = self._by_id.get(member_id)
+        if member is None or member.household_id != household_id:
+            return None
+        updated = replace(member, recovery_key_hash=recovery_key_hash)
+        self._by_id[member_id] = updated
+        return updated
+
+    async def recover_member_session(
+        self, member_id: str, new_token_hash: str, new_recovery_key_hash: str
+    ) -> Member:
+        existing = self._by_id.get(member_id)
+        if existing is None:
+            raise NotFoundError("Member not found")
+        updated = replace(
+            existing,
+            token_hash=new_token_hash,
+            recovery_key_hash=new_recovery_key_hash,
         )
         self._by_id[member_id] = updated
         return updated

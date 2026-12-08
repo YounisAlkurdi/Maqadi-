@@ -354,3 +354,63 @@ def test_change_member_role_permissions_last_admin_and_isolation(client: TestCli
     )
     assert demoted.status_code == 200
     assert demoted.json()["role"] == "member"
+
+
+def test_recovery_key_one_time_rotation_and_rate_limit(client: TestClient) -> None:
+    """One-time recovery key restores session, rotates token+key, and respects rate limits."""
+    hh1 = client.post(
+        "/api/v1/households",
+        json={"household_name": "بيت 1", "display_name": "أبو أحمد", "color": MEMBER_COLORS[0]},
+    ).json()
+    hh2 = client.post(
+        "/api/v1/households",
+        json={"household_name": "بيت 2", "display_name": "خالد", "color": MEMBER_COLORS[1]},
+    ).json()
+
+    key1 = hh1["recovery_key"]
+    assert key1.startswith("REC-")
+    assert "recovery_key_hash" not in hh1["member"]
+
+    # Recover session -> rotates both member_token and recovery_key
+    rec = client.post("/api/v1/households/recover", json={"recovery_key": key1})
+    assert rec.status_code == 200
+    rec_data = rec.json()
+    assert rec_data["member"]["id"] == hh1["member"]["id"]
+    assert rec_data["member"]["role"] == "admin"
+    assert rec_data["member_token"] != hh1["member_token"]
+    assert rec_data["recovery_key"] != key1
+
+    # Old token and old recovery key are both invalidated
+    assert (
+        client.get(
+            "/api/v1/me", headers={"Authorization": f"Bearer {hh1['member_token']}"}
+        ).status_code
+        == 401
+    )
+    assert client.post("/api/v1/households/recover", json={"recovery_key": key1}).status_code == 404
+
+    # New token works for hh1 and remains isolated from hh2
+    new_hdr = {"Authorization": f"Bearer {rec_data['member_token']}"}
+    me = client.get("/api/v1/me", headers=new_hdr)
+    assert me.status_code == 200
+    assert me.json()["household"]["id"] == hh1["household"]["id"]
+    assert me.json()["household"]["id"] != hh2["household"]["id"]
+
+    # Authenticated member can rotate their own recovery key
+    rot = client.post("/api/v1/me/recovery-key", headers=new_hdr)
+    assert rot.status_code == 200
+    key3 = rot.json()["recovery_key"]
+    assert key3 != rec_data["recovery_key"]
+    assert (
+        client.post(
+            "/api/v1/households/recover", json={"recovery_key": rec_data["recovery_key"]}
+        ).status_code
+        == 404
+    )
+    assert client.post("/api/v1/households/recover", json={"recovery_key": key3}).status_code == 200
+
+    # Brute-force invalid recovery keys are rate-limited (429 after 5 failures)
+    for _ in range(5):
+        client.post("/api/v1/households/recover", json={"recovery_key": "REC-BAD1-BAD2-BAD3"})
+    blocked = client.post("/api/v1/households/recover", json={"recovery_key": "REC-BAD1-BAD2-BAD3"})
+    assert blocked.status_code == 429

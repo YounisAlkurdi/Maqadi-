@@ -97,10 +97,20 @@
         <h2 id="logout-dialog-title" class="dialog-title">تأكيد تسجيل الخروج</h2>
         <button type="button" id="logout-dialog-close" class="btn btn-text" aria-label="إغلاق">✕</button>
       </div>
-      <p class="page-subtitle">عند تسجيل الخروج ستفقد الجلسة على هذا المتصفح. للعودة لاحقاً، اطلب من مدير البيت إزالة عضويتك القديمة ثم ادخل بكود البيت:</p>
-      <div class="invite-code-box">
-        <span id="logout-invite-code" class="invite-code-display">----</span>
-        <button type="button" id="logout-copy-code" class="btn btn-secondary">نسخ الكود</button>
+      <p id="logout-dialog-message" class="page-subtitle">للعودة لحسابك لاحقاً من أي جهاز، انسخ مفتاح الاسترداد واحفظه في مكان آمن:</p>
+      <div id="logout-recovery-section">
+        <div class="invite-code-box">
+          <code id="logout-recovery-code" class="invite-code-display" dir="ltr">جاري التوليد…</code>
+          <button type="button" id="logout-copy-recovery" class="btn btn-secondary">نسخ المفتاح</button>
+        </div>
+        <label style="display:flex;align-items:center;gap:var(--space-2);margin-block-start:var(--space-3);cursor:pointer;">
+          <input type="checkbox" id="logout-recovery-ack">
+          <span>أؤكد أنني نسخت مفتاح الاسترداد وحفظته في مكان آمن</span>
+        </label>
+      </div>
+      <div id="logout-invite-box" class="invite-code-box" style="margin-block-start: var(--space-3);">
+        <span id="logout-invite-code" class="invite-code-display" dir="ltr">----</span>
+        <button type="button" id="logout-copy-code" class="btn btn-secondary">نسخ كود البيت</button>
       </div>
       <div class="dialog-actions">
         <span></span>

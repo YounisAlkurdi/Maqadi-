@@ -64,8 +64,24 @@ async def _m0001_r1_baseline(conn: AsyncConnection) -> None:
         )
 
 
+async def _m0002_recovery_key_hash(conn: AsyncConnection) -> None:
+    """Add nullable recovery_key_hash column and unique index on members."""
+    columns = await conn.run_sync(
+        lambda sync_conn: {col["name"] for col in inspect(sync_conn).get_columns("members")}
+    )
+    if "recovery_key_hash" not in columns:
+        await conn.execute(text("ALTER TABLE members ADD COLUMN recovery_key_hash VARCHAR(64)"))
+    await conn.execute(
+        text(
+            "CREATE UNIQUE INDEX IF NOT EXISTS ix_members_recovery_key_hash "
+            "ON members (recovery_key_hash)"
+        )
+    )
+
+
 MIGRATIONS: tuple[Migration, ...] = (
     Migration(version=1, name="r1_baseline", apply=_m0001_r1_baseline),
+    Migration(version=2, name="recovery_key_hash", apply=_m0002_recovery_key_hash),
 )
 
 

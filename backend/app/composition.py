@@ -12,8 +12,10 @@ from app.application.households import (
     DeleteSelf,
     GetMe,
     JoinHousehold,
+    RecoverSession,
     RemoveMember,
     RotateInviteCode,
+    RotateRecoveryKey,
 )
 from app.application.items import (
     AddItem,
@@ -65,6 +67,8 @@ class AppContainer:
     remove_member: RemoveMember
     change_member_role: ChangeMemberRole
     delete_self: DeleteSelf
+    rotate_recovery_key: RotateRecoveryKey
+    recover_session: RecoverSession
     list_items: ListItems
     add_item: AddItem
     update_item: UpdateItem
@@ -125,6 +129,8 @@ def build_container(settings: Settings) -> tuple[AppContainer, object]:
         remove_member=RemoveMember(member_repo),
         change_member_role=ChangeMemberRole(member_repo),
         delete_self=DeleteSelf(member_repo),
+        rotate_recovery_key=RotateRecoveryKey(member_repo),
+        recover_session=RecoverSession(household_repo, member_repo, rate_limiter),
         list_items=ListItems(item_repo),
         add_item=AddItem(item_repo, clock, event_bus=push_event_bus),
         update_item=UpdateItem(item_repo, clock),

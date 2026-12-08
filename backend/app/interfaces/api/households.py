@@ -12,6 +12,9 @@ from app.interfaces.schemas import (
     JoinHouseholdResponse,
     MemberOut,
     MeResponse,
+    RecoverSessionRequest,
+    RecoverSessionResponse,
+    RecoveryKeyResponse,
     RotateInviteResponse,
 )
 
@@ -37,6 +40,7 @@ async def create_household(
         member=MemberOut.from_domain(result.member),
         member_token=result.member_token,
         invite_code=result.invite_code,
+        recovery_key=result.recovery_key,
     )
 
 
@@ -57,6 +61,27 @@ async def join_household(
         household=HouseholdOut.from_domain(result.household),
         member=MemberOut.from_domain(result.member),
         member_token=result.member_token,
+        recovery_key=result.recovery_key,
+    )
+
+
+@router.post("/households/recover", response_model=RecoverSessionResponse)
+async def recover_session(
+    body: RecoverSessionRequest,
+    request: Request,
+    container: ContainerDep,
+) -> RecoverSessionResponse:
+    """Recover a member session using a one-time recovery key."""
+    client_ip = request.client.host if request.client else "unknown"
+    result = await container.recover_session.execute(
+        recovery_key=body.recovery_key,
+        client_ip=client_ip,
+    )
+    return RecoverSessionResponse(
+        household=HouseholdOut.from_domain(result.household),
+        member=MemberOut.from_domain(result.member),
+        member_token=result.member_token,
+        recovery_key=result.recovery_key,
     )
 
 
@@ -116,6 +141,20 @@ async def change_member_role(
         role=body.role,
     )
     return MemberOut.from_domain(updated)
+
+
+@router.post("/me/recovery-key", response_model=RecoveryKeyResponse)
+async def rotate_recovery_key(
+    auth: AuthDep,
+    container: ContainerDep,
+) -> RecoveryKeyResponse:
+    """Generate a new one-time recovery key for the current member."""
+    member, household = auth
+    key = await container.rotate_recovery_key.execute(
+        household_id=household.id,
+        actor=member,
+    )
+    return RecoveryKeyResponse(recovery_key=key)
 
 
 @router.delete("/me", status_code=status.HTTP_204_NO_CONTENT)

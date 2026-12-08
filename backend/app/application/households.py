@@ -31,6 +31,17 @@ def generate_invite_code() -> str:
     return "".join(secrets.choice(INVITE_CODE_ALPHABET) for _ in range(INVITE_CODE_LENGTH))
 
 
+def generate_recovery_key() -> str:
+    """Generate a 12-character unambiguous one-time recovery key formatted as REC-XXXX-XXXX-XXXX."""
+    raw = "".join(secrets.choice(INVITE_CODE_ALPHABET) for _ in range(12))
+    return f"REC-{raw[:4]}-{raw[4:8]}-{raw[8:12]}"
+
+
+def normalize_recovery_key(key: str) -> str:
+    """Strip whitespace/hyphens and uppercase a recovery key for hashing."""
+    return key.replace("-", "").replace(" ", "").strip().upper()
+
+
 def normalize_invite_code(code: str) -> str:
     """Strip whitespace/hyphens and uppercase an invite code."""
     return code.replace("-", "").replace(" ", "").strip().upper()
@@ -62,6 +73,7 @@ class CreateHouseholdResult:
     member: Member
     member_token: str
     invite_code: str
+    recovery_key: str
 
 
 @dataclass(frozen=True)
@@ -69,6 +81,15 @@ class JoinHouseholdResult:
     household: Household
     member: Member
     member_token: str
+    recovery_key: str
+
+
+@dataclass(frozen=True)
+class RecoverSessionResult:
+    household: Household
+    member: Member
+    member_token: str
+    recovery_key: str
 
 
 @dataclass(frozen=True)
@@ -113,6 +134,7 @@ class CreateHousehold:
         created_hh = await self._household_repo.create(household)
 
         raw_token = generate_token()
+        raw_recovery_key = generate_recovery_key()
         member = Member(
             id=str(uuid.uuid4()),
             household_id=created_hh.id,
@@ -121,6 +143,7 @@ class CreateHousehold:
             token_hash=hash_token(raw_token),
             created_at=now,
             role=MemberRole.ADMIN,
+            recovery_key_hash=hash_token(normalize_recovery_key(raw_recovery_key)),
         )
         created_member = await self._member_repo.create(member)
         return CreateHouseholdResult(
@@ -128,6 +151,7 @@ class CreateHousehold:
             member=created_member,
             member_token=raw_token,
             invite_code=created_hh.invite_code,
+            recovery_key=raw_recovery_key,
         )
 
     async def _unique_invite_code(self) -> str:
@@ -197,6 +221,7 @@ class JoinHousehold:
             )
 
         now = self._clock.now()
+        raw_recovery_key = generate_recovery_key()
         member = Member(
             id=str(uuid.uuid4()),
             household_id=household.id,
@@ -205,6 +230,7 @@ class JoinHousehold:
             token_hash=hash_token(raw_token),
             created_at=now,
             role=MemberRole.MEMBER,
+            recovery_key_hash=hash_token(normalize_recovery_key(raw_recovery_key)),
         )
         created_member = await self._member_repo.create(member)
 
@@ -219,6 +245,7 @@ class JoinHousehold:
             household=household,
             member=created_member,
             member_token=raw_token,
+            recovery_key=raw_recovery_key,
         )
 
 
@@ -333,3 +360,69 @@ class DeleteSelf:
         deleted = await self._member_repo.delete(household_id, actor.id)
         if not deleted:
             raise NotFoundError("Member not found")
+
+
+class RotateRecoveryKey:
+    """Issue a fresh one-time recovery key for the authenticated member."""
+
+    def __init__(self, member_repo: MemberRepo) -> None:
+        self._member_repo = member_repo
+
+    async def execute(self, *, household_id: str, actor: Member) -> str:
+        raw_key = generate_recovery_key()
+        updated = await self._member_repo.update_recovery_key_hash(
+            household_id,
+            actor.id,
+            hash_token(normalize_recovery_key(raw_key)),
+        )
+        if updated is None:
+            raise NotFoundError("Member not found")
+        return raw_key
+
+
+class RecoverSession:
+    """Recover a member session using a one-time recovery key (rotates token & key)."""
+
+    def __init__(
+        self,
+        household_repo: HouseholdRepo,
+        member_repo: MemberRepo,
+        rate_limiter: RateLimiter,
+    ) -> None:
+        self._household_repo = household_repo
+        self._member_repo = member_repo
+        self._rate_limiter = rate_limiter
+
+    async def execute(self, *, recovery_key: str, client_ip: str) -> RecoverSessionResult:
+        normalized = normalize_recovery_key(recovery_key)
+        if not normalized:
+            raise ValidationError("مفتاح الاسترداد مطلوب")
+
+        ip_key = f"recover:ip:{client_ip}"
+        await self._rate_limiter.check(ip_key)
+
+        member = await self._member_repo.get_by_recovery_key_hash(hash_token(normalized))
+        if member is None:
+            await self._rate_limiter.record_failure(ip_key)
+            raise NotFoundError("مفتاح الاسترداد غير صحيح", code="invalid_recovery_key")
+
+        household = await self._household_repo.get_by_id(member.household_id)
+        if household is None:
+            await self._rate_limiter.record_failure(ip_key)
+            raise NotFoundError("Household not found")
+
+        await self._rate_limiter.reset(ip_key)
+
+        new_token = generate_token()
+        new_recovery_key = generate_recovery_key()
+        updated = await self._member_repo.recover_member_session(
+            member.id,
+            hash_token(new_token),
+            hash_token(normalize_recovery_key(new_recovery_key)),
+        )
+        return RecoverSessionResult(
+            household=household,
+            member=updated,
+            member_token=new_token,
+            recovery_key=new_recovery_key,
+        )

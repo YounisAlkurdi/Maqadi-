@@ -40,6 +40,7 @@ def _to_member(row: MemberORM) -> Member:
         token_hash=row.token_hash,
         created_at=_ensure_utc(row.created_at),
         role=MemberRole(row.role),
+        recovery_key_hash=row.recovery_key_hash,
     )
 
 
@@ -118,6 +119,7 @@ class SqlMemberRepo:
             display_name=member.display_name,
             color=member.color,
             token_hash=member.token_hash,
+            recovery_key_hash=member.recovery_key_hash,
             role=member.role.value,
             created_at=_ensure_utc(member.created_at),
         )
@@ -138,6 +140,12 @@ class SqlMemberRepo:
             row = (await session.execute(stmt)).scalar_one_or_none()
             return _to_member(row) if row is not None else None
 
+    async def get_by_recovery_key_hash(self, recovery_key_hash: str) -> Member | None:
+        async with self._session_factory() as session:
+            stmt = select(MemberORM).where(MemberORM.recovery_key_hash == recovery_key_hash)
+            row = (await session.execute(stmt)).scalar_one_or_none()
+            return _to_member(row) if row is not None else None
+
     async def list_by_household(self, household_id: str) -> list[Member]:
         async with self._session_factory() as session:
             stmt = (
@@ -155,6 +163,35 @@ class SqlMemberRepo:
                 raise NotFoundError("Member not found")
             row.token_hash = token_hash
             row.color = color
+            await session.commit()
+            await session.refresh(row)
+            return _to_member(row)
+
+    async def update_recovery_key_hash(
+        self, household_id: str, member_id: str, recovery_key_hash: str
+    ) -> Member | None:
+        async with self._session_factory() as session:
+            stmt = select(MemberORM).where(
+                MemberORM.id == member_id,
+                MemberORM.household_id == household_id,
+            )
+            row = (await session.execute(stmt)).scalar_one_or_none()
+            if row is None:
+                return None
+            row.recovery_key_hash = recovery_key_hash
+            await session.commit()
+            await session.refresh(row)
+            return _to_member(row)
+
+    async def recover_member_session(
+        self, member_id: str, new_token_hash: str, new_recovery_key_hash: str
+    ) -> Member:
+        async with self._session_factory() as session:
+            row = await session.get(MemberORM, member_id)
+            if row is None:
+                raise NotFoundError("Member not found")
+            row.token_hash = new_token_hash
+            row.recovery_key_hash = new_recovery_key_hash
             await session.commit()
             await session.refresh(row)
             return _to_member(row)

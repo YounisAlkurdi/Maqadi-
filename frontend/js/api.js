@@ -79,6 +79,21 @@ export async function joinHousehold(body) {
   return res.data;
 }
 
+export async function recoverSession(recoveryKey) {
+  const res = await apiRequest("/households/recover", {
+    method: "POST",
+    body: JSON.stringify({ recovery_key: recoveryKey }),
+  });
+  return res.data;
+}
+
+export async function rotateRecoveryKey() {
+  const res = await apiRequest("/me/recovery-key", {
+    method: "POST",
+  });
+  return res.data;
+}
+
 export async function getMe() {
   const res = await apiRequest("/me");
   return res.data;

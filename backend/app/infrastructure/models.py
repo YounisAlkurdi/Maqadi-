@@ -31,6 +31,9 @@ class MemberORM(Base):
     display_name: Mapped[str] = mapped_column(String(60), nullable=False)
     color: Mapped[str] = mapped_column(String(16), nullable=False)
     token_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True, index=True)
+    recovery_key_hash: Mapped[str | None] = mapped_column(
+        String(64), nullable=True, unique=True, index=True
+    )
     role: Mapped[str] = mapped_column(
         String(16), nullable=False, default="member", server_default="member"
     )
