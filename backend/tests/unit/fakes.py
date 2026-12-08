@@ -55,15 +55,20 @@ class FakeHouseholdRepo:
 class FakeMemberRepo:
     def __init__(self) -> None:
         self._by_id: dict[str, Member] = {}
+        self._tokens_by_member: dict[str, set[str]] = {}
 
     async def create(self, member: Member) -> Member:
         self._by_id[member.id] = member
+        self._tokens_by_member.setdefault(member.id, set()).add(member.token_hash)
         return member
 
     async def get_by_id(self, member_id: str) -> Member | None:
         return self._by_id.get(member_id)
 
     async def get_by_token_hash(self, token_hash: str) -> Member | None:
+        for member_id, hashes in self._tokens_by_member.items():
+            if token_hash in hashes and member_id in self._by_id:
+                return self._by_id[member_id]
         for member in self._by_id.values():
             if member.token_hash == token_hash:
                 return member
@@ -110,9 +115,9 @@ class FakeMemberRepo:
         existing = self._by_id.get(member_id)
         if existing is None:
             raise NotFoundError("Member not found")
+        self._tokens_by_member.setdefault(member_id, set()).add(new_token_hash)
         updated = replace(
             existing,
-            token_hash=new_token_hash,
             recovery_key_hash=new_recovery_key_hash,
         )
         self._by_id[member_id] = updated
@@ -133,6 +138,7 @@ class FakeMemberRepo:
         if member is None or member.household_id != household_id:
             return False
         del self._by_id[member_id]
+        self._tokens_by_member.pop(member_id, None)
         return True
 
 

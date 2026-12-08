@@ -380,12 +380,12 @@ def test_recovery_key_one_time_rotation_and_rate_limit(client: TestClient) -> No
     assert rec_data["member_token"] != hh1["member_token"]
     assert rec_data["recovery_key"] != key1
 
-    # Old token and old recovery key are both invalidated
+    # Existing device token remains active (multi-device) while old recovery key is invalidated
     assert (
         client.get(
             "/api/v1/me", headers={"Authorization": f"Bearer {hh1['member_token']}"}
         ).status_code
-        == 401
+        == 200
     )
     assert client.post("/api/v1/households/recover", json={"recovery_key": key1}).status_code == 404
 

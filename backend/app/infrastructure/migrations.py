@@ -88,10 +88,24 @@ async def _m0003_item_added_by(conn: AsyncConnection) -> None:
         await conn.execute(text("ALTER TABLE items ADD COLUMN added_by_member_id VARCHAR(36)"))
 
 
+async def _m0004_member_tokens(conn: AsyncConnection) -> None:
+    """Create member_tokens table for multi-device sessions and backfill existing tokens."""
+    await conn.run_sync(Base.metadata.create_all)
+    await conn.execute(
+        text(
+            "INSERT INTO member_tokens (id, member_id, token_hash, created_at) "
+            "SELECT id, id, token_hash, created_at FROM members "
+            "WHERE token_hash IS NOT NULL "
+            "AND token_hash NOT IN (SELECT token_hash FROM member_tokens)"
+        )
+    )
+
+
 MIGRATIONS: tuple[Migration, ...] = (
     Migration(version=1, name="r1_baseline", apply=_m0001_r1_baseline),
     Migration(version=2, name="recovery_key_hash", apply=_m0002_recovery_key_hash),
     Migration(version=3, name="item_added_by", apply=_m0003_item_added_by),
+    Migration(version=4, name="member_tokens", apply=_m0004_member_tokens),
 )
 
 

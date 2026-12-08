@@ -1,5 +1,6 @@
 """SQLAlchemy repository implementations mapping ORM rows to domain entities."""
 
+import uuid
 from datetime import UTC, datetime
 
 from sqlalchemy import delete, select, update
@@ -9,7 +10,13 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.domain.entities import Household, Item, Member, PushSubscription
 from app.domain.enums import Category, ItemSource, ItemStatus, MemberRole, Urgency
 from app.domain.errors import DuplicateItemError, NotFoundError
-from app.infrastructure.models import HouseholdORM, ItemORM, MemberORM, PushSubscriptionORM
+from app.infrastructure.models import (
+    HouseholdORM,
+    ItemORM,
+    MemberORM,
+    MemberTokenORM,
+    PushSubscriptionORM,
+)
 
 
 def _ensure_utc(dt: datetime) -> datetime:
@@ -126,6 +133,14 @@ class SqlMemberRepo:
         )
         async with self._session_factory() as session:
             session.add(row)
+            session.add(
+                MemberTokenORM(
+                    id=str(uuid.uuid4()),
+                    member_id=member.id,
+                    token_hash=member.token_hash,
+                    created_at=_ensure_utc(member.created_at),
+                )
+            )
             await session.commit()
             await session.refresh(row)
             return _to_member(row)
@@ -137,8 +152,15 @@ class SqlMemberRepo:
 
     async def get_by_token_hash(self, token_hash: str) -> Member | None:
         async with self._session_factory() as session:
-            stmt = select(MemberORM).where(MemberORM.token_hash == token_hash)
+            stmt = (
+                select(MemberORM)
+                .join(MemberTokenORM, MemberTokenORM.member_id == MemberORM.id)
+                .where(MemberTokenORM.token_hash == token_hash)
+            )
             row = (await session.execute(stmt)).scalar_one_or_none()
+            if row is None:
+                fallback = select(MemberORM).where(MemberORM.token_hash == token_hash)
+                row = (await session.execute(fallback)).scalar_one_or_none()
             return _to_member(row) if row is not None else None
 
     async def get_by_recovery_key_hash(self, recovery_key_hash: str) -> Member | None:
@@ -191,7 +213,14 @@ class SqlMemberRepo:
             row = await session.get(MemberORM, member_id)
             if row is None:
                 raise NotFoundError("Member not found")
-            row.token_hash = new_token_hash
+            session.add(
+                MemberTokenORM(
+                    id=str(uuid.uuid4()),
+                    member_id=member_id,
+                    token_hash=new_token_hash,
+                    created_at=datetime.now(UTC),
+                )
+            )
             row.recovery_key_hash = new_recovery_key_hash
             await session.commit()
             await session.refresh(row)
