@@ -68,6 +68,17 @@ async def get_item_history(
     return ItemHistoryResponse(items=[ItemOut.from_domain(i) for i in items])
 
 
+@router.get("/suggestions", response_model=list[str])
+async def get_suggestions(
+    auth: AuthDep,
+    container: ContainerDep,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+) -> list[str]:
+    """Return item name suggestions based on purchase history (or defaults for new households)."""
+    _, household = auth
+    return await container.get_suggestions.execute(household_id=household.id, limit=limit)
+
+
 @router.patch("/{item_id}", response_model=ItemOut)
 async def update_item(
     item_id: str,

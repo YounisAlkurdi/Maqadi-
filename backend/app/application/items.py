@@ -325,3 +325,61 @@ class ArchiveBought:
             await self._event_bus.publish(household_id, "item.updated", {"archived_count": count})
 
         return count
+
+
+class GetSuggestions:
+    """Return deduplicated item name suggestions for a household.
+
+    Uses purchased history (most frequent first), falling back to a
+    curated Arabic default list when the household has no history yet.
+    """
+
+    _DEFAULTS: list[str] = [
+        "حليب",
+        "خبز",
+        "أرز",
+        "زيت",
+        "سكر",
+        "بيض",
+        "جبن",
+        "دجاج",
+        "لحم",
+        "معجون أسنان",
+        "شامبو",
+        "صابون",
+        "مناديل",
+        "ماء",
+        "عصير",
+        "طماطم",
+        "بصل",
+        "ثوم",
+        "جزر",
+        "بطاطس",
+        "تفاح",
+        "موز",
+        "برتقال",
+        "زبادي",
+        "زبدة",
+        "كريم",
+        "قهوة",
+        "شاي",
+        "بسكويت",
+        "شوكولاتة",
+    ]
+
+    def __init__(self, item_repo: ItemRepo) -> None:
+        self._item_repo = item_repo
+
+    async def execute(self, *, household_id: str, limit: int = 50) -> list[str]:
+        """Return up to `limit` name suggestions ordered by frequency."""
+        history = await self._item_repo.list_recent_bought(household_id, limit=200)
+        if not history:
+            return self._DEFAULTS[:limit]
+
+        freq: dict[str, int] = {}
+        for item in history:
+            key = item.name.strip()
+            freq[key] = freq.get(key, 0) + 1
+
+        sorted_names = sorted(freq, key=lambda n: freq[n], reverse=True)
+        return sorted_names[:limit]

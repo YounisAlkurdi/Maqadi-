@@ -17,6 +17,7 @@ from app.application.households import (
 from app.application.items import (
     AddItem,
     ArchiveBought,
+    GetSuggestions,
     ListItems,
     ListRecentBought,
     SetStatus,
@@ -67,6 +68,7 @@ class AppContainer:
     set_status: SetStatus
     archive_bought: ArchiveBought
     list_recent_bought: ListRecentBought
+    get_suggestions: GetSuggestions
     preview_paste: PreviewPaste
     confirm_paste: ConfirmPaste
     subscribe_push: SubscribePush
@@ -125,6 +127,7 @@ def build_container(settings: Settings) -> tuple[AppContainer, object]:
         set_status=SetStatus(item_repo, clock, event_bus=push_event_bus),
         archive_bought=ArchiveBought(item_repo, clock),
         list_recent_bought=ListRecentBought(item_repo),
+        get_suggestions=GetSuggestions(item_repo),
         preview_paste=PreviewPaste(
             extractor, item_repo, member_repo, max_paste_chars=settings.max_paste_chars
         ),

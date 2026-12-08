@@ -1,4 +1,4 @@
-import { confirmPaste, createItem, listItems, previewPaste, setItemStatus, updateItem } from "../api.js";
+﻿import { confirmPaste, createItem, getSuggestions, listItems, previewPaste, setItemStatus, updateItem } from "../api.js";
 import { CATEGORY_META, CATEGORY_ORDER } from "../components/categories.js";
 import { renderCategoryGroup } from "../components/category-group.js";
 import { suggestCategory } from "../components/keywords.js";
@@ -8,6 +8,92 @@ import { initShell } from "../shell.js";
 import { initVoiceInput } from "../voice.js";
 
 const POLL_INTERVAL_MS = 5000;
+
+// --- Autocomplete state ---
+let _suggestions = [];
+
+async function loadSuggestions() {
+  try {
+    _suggestions = await getSuggestions();
+  } catch {
+    _suggestions = [];
+  }
+}
+
+function buildAutocomplete(inputEl) {
+  const wrapper = inputEl.parentElement;
+  wrapper.style.position = "relative";
+
+  const list = document.createElement("ul");
+  list.id = "autocomplete-list";
+  list.setAttribute("role", "listbox");
+  list.setAttribute("aria-label", "اقتراحات الأغراض");
+  list.style.cssText = [
+    "position:absolute",
+    "inset-block-start:100%",
+    "inset-inline-start:0",
+    "inset-inline-end:0",
+    "z-index:200",
+    "background:var(--color-surface)",
+    "border:1px solid var(--color-border)",
+    "border-radius:var(--radius-md)",
+    "box-shadow:var(--shadow-md)",
+    "max-height:220px",
+    "overflow-y:auto",
+    "padding:0",
+    "margin:0",
+    "list-style:none",
+    "display:none",
+  ].join(";");
+  wrapper.appendChild(list);
+
+  function closeList() {
+    list.style.display = "none";
+    list.replaceChildren();
+  }
+
+  function showSuggestions(query) {
+    const q = query.trim();
+    if (!q || _suggestions.length === 0) { closeList(); return; }
+
+    const matches = _suggestions.filter((s) =>
+      s.includes(q) || s.startsWith(q)
+    ).slice(0, 8);
+
+    if (matches.length === 0) { closeList(); return; }
+
+    list.replaceChildren();
+    matches.forEach((name) => {
+      const li = document.createElement("li");
+      li.setAttribute("role", "option");
+      li.style.cssText = "padding:var(--space-2) var(--space-3);cursor:pointer;";
+      li.textContent = name;
+      li.addEventListener("mousedown", (e) => {
+        e.preventDefault();
+        inputEl.value = name;
+        inputEl.dispatchEvent(new Event("input"));
+        closeList();
+        inputEl.focus();
+      });
+      li.addEventListener("mouseover", () => { li.style.background = "var(--color-surface-raised)"; });
+      li.addEventListener("mouseout", () => { li.style.background = ""; });
+      list.appendChild(li);
+    });
+    list.style.display = "block";
+  }
+
+  inputEl.addEventListener("input", () => showSuggestions(inputEl.value));
+  inputEl.addEventListener("blur", () => setTimeout(closeList, 150));
+  inputEl.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") closeList();
+  });
+}
+
+function addToSuggestions(name) {
+  if (name && !_suggestions.includes(name)) {
+    _suggestions.unshift(name);
+  }
+}
 
 const state = {
   items: [],
@@ -225,6 +311,7 @@ async function submitQuickAdd({ keepOpen = false } = {}) {
     state.items = [created, ...state.items];
     state.etag = null;
     renderList();
+    addToSuggestions(created.name);
 
     quickName.value = "";
     quickQty.value = "";
@@ -443,6 +530,8 @@ async function init() {
   if (me && Array.isArray(me.members)) {
     state.membersById = new Map(me.members.map((m) => [m.id, m]));
   }
+  buildAutocomplete(quickName);
+  loadSuggestions();
   await fetchItems({ force: true });
   startPolling();
 }

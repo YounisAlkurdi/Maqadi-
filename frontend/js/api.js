@@ -189,3 +189,8 @@ export async function clearBoughtItems() {
 export async function deleteMe() {
   await apiRequest("/me", { method: "DELETE" });
 }
+
+export async function getSuggestions() {
+  const res = await apiRequest("/items/suggestions");
+  return res.data ?? [];
+}
