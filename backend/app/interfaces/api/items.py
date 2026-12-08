@@ -17,6 +17,7 @@ from app.interfaces.schemas import (
     ItemOut,
     ListItemsResponse,
     SetStatusRequest,
+    SuggestionOut,
     TrashListResponse,
     UpdateItemRequest,
 )
@@ -108,14 +109,20 @@ async def get_item_events(
     return ItemEventListResponse(events=[ItemEventOut.from_domain(e) for e in events])
 
 
-@router.get("/suggestions", response_model=list[str])
+@router.get("/suggestions", response_model=list[SuggestionOut] | list[str])
 async def get_suggestions(
     auth: AuthDep,
     container: ContainerDep,
+    q: Annotated[str | None, Query()] = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
-) -> list[str]:
-    """Return item name suggestions based on purchase history (or defaults for new households)."""
+) -> list[SuggestionOut] | list[str]:
+    """Return item name suggestions (structured ?q= search or legacy name list)."""
     _, household = auth
+    if q is not None:
+        items = await container.get_suggestions.search(
+            household_id=household.id, q=q, limit=min(limit, 5)
+        )
+        return [SuggestionOut.from_domain(i) for i in items]
     return await container.get_suggestions.execute(household_id=household.id, limit=limit)
 
 

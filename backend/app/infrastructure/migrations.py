@@ -139,6 +139,17 @@ async def _m0006_soft_delete_and_events(conn: AsyncConnection) -> None:
     )
 
 
+async def _m0007_recurring_and_suggestion_index(conn: AsyncConnection) -> None:
+    """Create recurring_templates table and item suggestion index."""
+    await conn.run_sync(Base.metadata.create_all)
+    await conn.execute(
+        text(
+            "CREATE INDEX IF NOT EXISTS ix_items_hh_deleted_norm "
+            "ON items (household_id, deleted_at, name_normalized)"
+        )
+    )
+
+
 MIGRATIONS: tuple[Migration, ...] = (
     Migration(version=1, name="r1_baseline", apply=_m0001_r1_baseline),
     Migration(version=2, name="recovery_key_hash", apply=_m0002_recovery_key_hash),
@@ -146,6 +157,11 @@ MIGRATIONS: tuple[Migration, ...] = (
     Migration(version=4, name="member_tokens", apply=_m0004_member_tokens),
     Migration(version=5, name="item_assignee", apply=_m0005_item_assignee),
     Migration(version=6, name="soft_delete_and_events", apply=_m0006_soft_delete_and_events),
+    Migration(
+        version=7,
+        name="recurring_and_suggestion_index",
+        apply=_m0007_recurring_and_suggestion_index,
+    ),
 )
 
 

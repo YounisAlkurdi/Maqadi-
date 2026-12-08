@@ -3,7 +3,7 @@
 from dataclasses import dataclass, replace
 from datetime import datetime
 
-from app.domain.enums import Category, ItemSource, ItemStatus, MemberRole, Urgency
+from app.domain.enums import Cadence, Category, ItemSource, ItemStatus, MemberRole, Urgency
 from app.domain.errors import InvalidTransitionError
 
 VALID_STATUS_TRANSITIONS: dict[ItemStatus, frozenset[ItemStatus]] = {
@@ -108,4 +108,30 @@ class ItemEvent:
     actor_member_id: str | None
     event_type: str
     payload_json: str
+    created_at: datetime
+
+
+@dataclass(frozen=True)
+class ItemSuggestion:
+    name: str
+    category: Category
+    quantity_text: str | None = None
+    note: str | None = None
+
+
+@dataclass(frozen=True)
+class RecurringTemplate:
+    id: str
+    household_id: str
+    name: str
+    name_normalized: str
+    quantity_text: str | None
+    note: str | None
+    category: Category
+    cadence: Cadence
+    day_of_week: int | None
+    day_of_month: int | None
+    active: bool
+    last_applied_at: datetime | None
+    created_by_member_id: str | None
     created_at: datetime

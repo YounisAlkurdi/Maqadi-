@@ -2,7 +2,7 @@
 
 from datetime import UTC, datetime
 
-from sqlalchemy import DateTime, ForeignKey, Index, String, Text, text
+from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, String, Text, text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -106,6 +106,7 @@ class ItemORM(Base):
             postgresql_where=text("status = 'open' AND archived_at IS NULL AND deleted_at IS NULL"),
         ),
         Index("ix_items_hh_status_deleted", "household_id", "status", "deleted_at"),
+        Index("ix_items_hh_deleted_norm", "household_id", "deleted_at", "name_normalized"),
     )
 
 
@@ -127,6 +128,31 @@ class ItemEventORM(Base):
     )
 
     __table_args__ = (Index("ix_item_events_hh_created", "household_id", "created_at"),)
+
+
+class RecurringTemplateORM(Base):
+    __tablename__ = "recurring_templates"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    household_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("households.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    name_normalized: Mapped[str] = mapped_column(String(120), nullable=False)
+    quantity_text: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    category: Mapped[str] = mapped_column(String(32), nullable=False)
+    cadence: Mapped[str] = mapped_column(String(16), nullable=False)
+    day_of_week: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    day_of_month: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    last_applied_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_by_member_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("members.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=lambda: datetime.now(UTC)
+    )
 
 
 class PushSubscriptionORM(Base):

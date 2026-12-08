@@ -4,7 +4,15 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Literal, Protocol
 
-from app.domain.entities import Household, Item, ItemEvent, Member, PushSubscription
+from app.domain.entities import (
+    Household,
+    Item,
+    ItemEvent,
+    ItemSuggestion,
+    Member,
+    PushSubscription,
+    RecurringTemplate,
+)
 from app.domain.enums import Category, ItemStatus, MemberRole, Urgency
 
 
@@ -103,6 +111,17 @@ class ItemRepo(Protocol):
         self, household_id: str, cutoff: datetime, now: datetime
     ) -> int: ...
     async def list_recent_bought(self, household_id: str, limit: int) -> list[Item]: ...
+    async def search_suggestions(
+        self, household_id: str, query_normalized: str, *, limit: int = 5
+    ) -> list[ItemSuggestion]: ...
+
+
+class RecurringTemplateRepo(Protocol):
+    async def create(self, template: RecurringTemplate) -> RecurringTemplate: ...
+    async def get_by_id(self, household_id: str, template_id: str) -> RecurringTemplate | None: ...
+    async def list_by_household(self, household_id: str) -> list[RecurringTemplate]: ...
+    async def update(self, template: RecurringTemplate) -> RecurringTemplate: ...
+    async def delete(self, household_id: str, template_id: str) -> bool: ...
 
 
 class ItemEventRepo(Protocol):

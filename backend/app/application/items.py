@@ -5,7 +5,7 @@ import uuid
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 
-from app.domain.entities import Item, ItemEvent, Member
+from app.domain.entities import Item, ItemEvent, ItemSuggestion, Member
 from app.domain.enums import Category, ItemSource, ItemStatus, MemberRole, Urgency
 from app.domain.errors import DuplicateItemError, ForbiddenError, NotFoundError, ValidationError
 from app.domain.normalize import normalize_ar
@@ -644,6 +644,15 @@ class GetSuggestions:
 
         sorted_names = sorted(freq, key=lambda n: freq[n], reverse=True)
         return sorted_names[:limit]
+
+    async def search(self, *, household_id: str, q: str, limit: int = 5) -> list[ItemSuggestion]:
+        """Search household history with Arabic normalization, ranked by frequency & recency."""
+        norm_q = normalize_ar(q)
+        if not norm_q:
+            return []
+        return await self._item_repo.search_suggestions(
+            household_id, norm_q, limit=min(max(limit, 1), 5)
+        )
 
 
 class SoftDeleteItem:

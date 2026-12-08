@@ -255,7 +255,48 @@ export async function deleteMe() {
   await apiRequest("/me", { method: "DELETE" });
 }
 
-export async function getSuggestions() {
-  const res = await apiRequest("/items/suggestions");
+export async function getSuggestions(q = null) {
+  const query = q !== null ? `?q=${encodeURIComponent(q)}` : "";
+  const res = await apiRequest(`/items/suggestions${query}`);
   return res.data ?? [];
+}
+
+export async function listRecurring() {
+  const res = await apiRequest("/recurring");
+  return res.data;
+}
+
+export async function createRecurring(body) {
+  const res = await apiRequest("/recurring", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+  return res.data;
+}
+
+export async function updateRecurring(templateId, body) {
+  const res = await apiRequest(`/recurring/${encodeURIComponent(templateId)}`, {
+    method: "PATCH",
+    body: JSON.stringify(body),
+  });
+  return res.data;
+}
+
+export async function deleteRecurring(templateId) {
+  await apiRequest(`/recurring/${encodeURIComponent(templateId)}`, {
+    method: "DELETE",
+  });
+}
+
+export async function getDueRecurring() {
+  const res = await apiRequest("/recurring/due");
+  return res.data;
+}
+
+export async function applyRecurring(templateIds) {
+  const res = await apiRequest("/recurring/apply", {
+    method: "POST",
+    body: JSON.stringify({ template_ids: templateIds }),
+  });
+  return res.data;
 }

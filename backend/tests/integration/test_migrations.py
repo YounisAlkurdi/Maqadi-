@@ -110,8 +110,8 @@ async def test_release1_sqlite_fixture_upgrades_without_losing_rows(tmp_path: Pa
     engine = create_db_engine(db_url)
     try:
         applied = await run_migrations(engine, database_url=db_url)
-        assert applied == [1, 2, 3, 4, 5, 6]
-        assert await get_applied_versions(engine) == {1, 2, 3, 4, 5, 6}
+        assert applied == [1, 2, 3, 4, 5, 6, 7]
+        assert await get_applied_versions(engine) == {1, 2, 3, 4, 5, 6, 7}
 
         async with engine.connect() as conn:
             members = (
@@ -146,9 +146,9 @@ async def test_migrations_are_idempotent(tmp_path: Path) -> None:
     try:
         first = await run_migrations(engine, database_url=db_url)
         second = await run_migrations(engine, database_url=db_url)
-        assert first == [1, 2, 3, 4, 5, 6]
+        assert first == [1, 2, 3, 4, 5, 6, 7]
         assert second == []
-        assert await get_applied_versions(engine) == {1, 2, 3, 4, 5, 6}
+        assert await get_applied_versions(engine) == {1, 2, 3, 4, 5, 6, 7}
     finally:
         await engine.dispose()
 
@@ -178,7 +178,7 @@ async def test_failed_migration_rolls_back_and_leaves_backup(tmp_path: Path) -> 
         with pytest.raises(RuntimeError, match="boom during migration"):
             await run_migrations(engine, database_url=db_url, migrations=custom)
 
-        assert await get_applied_versions(engine) == {1, 2, 3, 4, 5, 6}
+        assert await get_applied_versions(engine) == {1, 2, 3, 4, 5, 6, 7}
         async with engine.connect() as conn:
             hh_ids = {
                 row[0] for row in (await conn.execute(text("SELECT id FROM households"))).fetchall()
@@ -226,7 +226,7 @@ async def test_production_postgres_guard_blocks_unconfirmed_pending_migrations(
             app_env="production",
             backup_confirmed=True,
         )
-        assert applied == [1, 2, 3, 4, 5, 6]
+        assert applied == [1, 2, 3, 4, 5, 6, 7]
     finally:
         await engine.dispose()
 

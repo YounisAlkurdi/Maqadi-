@@ -11,6 +11,7 @@ from app.interfaces.api.households import router as households_router
 from app.interfaces.api.items import router as items_router
 from app.interfaces.api.paste import router as paste_router
 from app.interfaces.api.push import router as push_router
+from app.interfaces.api.recurring import router as recurring_router
 
 FRONTEND_DIR = Path(__file__).resolve().parents[2] / "frontend"
 
@@ -65,6 +66,7 @@ def create_app() -> FastAPI:
     api_router.include_router(items_router)
     api_router.include_router(paste_router)
     api_router.include_router(push_router)
+    api_router.include_router(recurring_router)
     application.include_router(api_router)
 
     if FRONTEND_DIR.is_dir():

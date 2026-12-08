@@ -7,8 +7,16 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.domain.entities import Household, Item, ItemEvent, Member, PushSubscription
-from app.domain.enums import Category, ItemSource, ItemStatus, MemberRole, Urgency
+from app.domain.entities import (
+    Household,
+    Item,
+    ItemEvent,
+    ItemSuggestion,
+    Member,
+    PushSubscription,
+    RecurringTemplate,
+)
+from app.domain.enums import Cadence, Category, ItemSource, ItemStatus, MemberRole, Urgency
 from app.domain.errors import DuplicateItemError, NotFoundError
 from app.infrastructure.models import (
     HouseholdORM,
@@ -17,6 +25,7 @@ from app.infrastructure.models import (
     MemberORM,
     MemberTokenORM,
     PushSubscriptionORM,
+    RecurringTemplateORM,
 )
 
 MAX_HOUSEHOLD_EVENTS = 5000
@@ -570,6 +579,166 @@ class SqlItemRepo:
             )
             rows = (await session.execute(stmt)).scalars().all()
             return [_to_item(row) for row in rows]
+
+    async def search_suggestions(
+        self, household_id: str, query_normalized: str, *, limit: int = 5
+    ) -> list[ItemSuggestion]:
+        async with self._session_factory() as session:
+            stmt = select(
+                ItemORM.name,
+                ItemORM.name_normalized,
+                ItemORM.category,
+                ItemORM.quantity_text,
+                ItemORM.note,
+                ItemORM.status,
+                ItemORM.bought_at,
+                ItemORM.created_at,
+            ).where(
+                ItemORM.household_id == household_id,
+                ItemORM.deleted_at.is_(None),
+            )
+            if query_normalized:
+                stmt = stmt.where(ItemORM.name_normalized.contains(query_normalized))
+            rows = (await session.execute(stmt)).all()
+
+        grouped: dict[str, dict[str, object]] = {}
+        for name, norm, category, qty, note, status_val, bought_at, created_at in rows:
+            ts = _ensure_utc(bought_at if bought_at is not None else created_at)
+            bought_inc = 1 if status_val == ItemStatus.BOUGHT.value else 0
+            entry = grouped.get(norm)
+            if entry is None:
+                grouped[norm] = {
+                    "freq": bought_inc,
+                    "last_at": ts,
+                    "name": name,
+                    "category": category,
+                    "quantity_text": qty,
+                    "note": note,
+                }
+            else:
+                entry["freq"] = int(entry["freq"]) + bought_inc  # type: ignore[arg-type]
+                if ts >= entry["last_at"]:  # type: ignore[operator]
+                    entry["last_at"] = ts
+                    entry["name"] = name
+                    entry["category"] = category
+                    entry["quantity_text"] = qty
+                    entry["note"] = note
+
+        ranked = sorted(
+            grouped.values(),
+            key=lambda e: (int(e["freq"]), e["last_at"]),  # type: ignore[arg-type]
+            reverse=True,
+        )[:limit]
+        return [
+            ItemSuggestion(
+                name=str(e["name"]),
+                category=Category(str(e["category"])),
+                quantity_text=e["quantity_text"] if isinstance(e["quantity_text"], str) else None,
+                note=e["note"] if isinstance(e["note"], str) else None,
+            )
+            for e in ranked
+        ]
+
+
+def _to_recurring_template(row: RecurringTemplateORM) -> RecurringTemplate:
+    return RecurringTemplate(
+        id=row.id,
+        household_id=row.household_id,
+        name=row.name,
+        name_normalized=row.name_normalized,
+        quantity_text=row.quantity_text,
+        note=row.note,
+        category=Category(row.category),
+        cadence=Cadence(row.cadence),
+        day_of_week=row.day_of_week,
+        day_of_month=row.day_of_month,
+        active=bool(row.active),
+        last_applied_at=_ensure_utc_opt(row.last_applied_at),
+        created_by_member_id=row.created_by_member_id,
+        created_at=_ensure_utc(row.created_at),
+    )
+
+
+class SqlRecurringTemplateRepo:
+    """SQLAlchemy implementation of RecurringTemplateRepo."""
+
+    def __init__(self, session_factory: async_sessionmaker[AsyncSession]) -> None:
+        self._session_factory = session_factory
+
+    async def create(self, template: RecurringTemplate) -> RecurringTemplate:
+        row = RecurringTemplateORM(
+            id=template.id,
+            household_id=template.household_id,
+            name=template.name,
+            name_normalized=template.name_normalized,
+            quantity_text=template.quantity_text,
+            note=template.note,
+            category=template.category.value,
+            cadence=template.cadence.value,
+            day_of_week=template.day_of_week,
+            day_of_month=template.day_of_month,
+            active=template.active,
+            last_applied_at=_ensure_utc_opt(template.last_applied_at),
+            created_by_member_id=template.created_by_member_id,
+            created_at=_ensure_utc(template.created_at),
+        )
+        async with self._session_factory() as session:
+            session.add(row)
+            await session.commit()
+            await session.refresh(row)
+            return _to_recurring_template(row)
+
+    async def get_by_id(self, household_id: str, template_id: str) -> RecurringTemplate | None:
+        async with self._session_factory() as session:
+            stmt = select(RecurringTemplateORM).where(
+                RecurringTemplateORM.id == template_id,
+                RecurringTemplateORM.household_id == household_id,
+            )
+            row = (await session.execute(stmt)).scalar_one_or_none()
+            return _to_recurring_template(row) if row is not None else None
+
+    async def list_by_household(self, household_id: str) -> list[RecurringTemplate]:
+        async with self._session_factory() as session:
+            stmt = (
+                select(RecurringTemplateORM)
+                .where(RecurringTemplateORM.household_id == household_id)
+                .order_by(RecurringTemplateORM.created_at.desc())
+            )
+            rows = (await session.execute(stmt)).scalars().all()
+            return [_to_recurring_template(row) for row in rows]
+
+    async def update(self, template: RecurringTemplate) -> RecurringTemplate:
+        async with self._session_factory() as session:
+            stmt = select(RecurringTemplateORM).where(
+                RecurringTemplateORM.id == template.id,
+                RecurringTemplateORM.household_id == template.household_id,
+            )
+            row = (await session.execute(stmt)).scalar_one_or_none()
+            if row is None:
+                raise NotFoundError("Template not found")
+            row.name = template.name
+            row.name_normalized = template.name_normalized
+            row.quantity_text = template.quantity_text
+            row.note = template.note
+            row.category = template.category.value
+            row.cadence = template.cadence.value
+            row.day_of_week = template.day_of_week
+            row.day_of_month = template.day_of_month
+            row.active = template.active
+            row.last_applied_at = _ensure_utc_opt(template.last_applied_at)
+            await session.commit()
+            await session.refresh(row)
+            return _to_recurring_template(row)
+
+    async def delete(self, household_id: str, template_id: str) -> bool:
+        async with self._session_factory() as session:
+            stmt = delete(RecurringTemplateORM).where(
+                RecurringTemplateORM.id == template_id,
+                RecurringTemplateORM.household_id == household_id,
+            )
+            result = await session.execute(stmt)
+            await session.commit()
+            return int(result.rowcount or 0) > 0
 
 
 class SqlItemEventRepo:

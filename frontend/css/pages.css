@@ -1086,3 +1086,56 @@
   margin-block-start: var(--space-1);
   min-height: 36px;
 }
+
+/* F22: Recurring templates */
+.recurring-due-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  border-color: var(--color-primary);
+  background-color: var(--color-primary-tint);
+}
+
+.recurring-due-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.recurring-due-title {
+  margin: 0;
+  font-size: var(--text-body);
+  font-weight: 700;
+}
+
+.recurring-due-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.recurring-due-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  cursor: pointer;
+}
+
+.recurring-create-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.recurring-create-form .input {
+  flex: 1 1 130px;
+  min-width: 0;
+}
+
+.recurring-list {
+  display: flex;
+  flex-direction: column;
+  max-height: 280px;
+  overflow-y: auto;
+}

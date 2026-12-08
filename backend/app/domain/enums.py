@@ -19,6 +19,12 @@ class Urgency(StrEnum):
     URGENT = "urgent"
 
 
+class Cadence(StrEnum):
+    WEEKLY = "weekly"
+    BIWEEKLY = "biweekly"
+    MONTHLY = "monthly"
+
+
 class ItemSource(StrEnum):
     MANUAL = "manual"
     PASTE = "paste"

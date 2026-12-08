@@ -4,8 +4,15 @@ from datetime import datetime
 
 from pydantic import BaseModel
 
-from app.domain.entities import Household, Item, ItemEvent, Member
-from app.domain.enums import Category, ItemSource, ItemStatus, MemberRole, Urgency
+from app.domain.entities import (
+    Household,
+    Item,
+    ItemEvent,
+    ItemSuggestion,
+    Member,
+    RecurringTemplate,
+)
+from app.domain.enums import Cadence, Category, ItemSource, ItemStatus, MemberRole, Urgency
 
 
 class ErrorDetail(BaseModel):
@@ -186,6 +193,87 @@ class TrashListResponse(BaseModel):
 
 class ItemEventListResponse(BaseModel):
     events: list[ItemEventOut]
+
+
+class SuggestionOut(BaseModel):
+    name: str
+    category: Category
+    quantity_text: str | None = None
+    note: str | None = None
+
+    @classmethod
+    def from_domain(cls, s: ItemSuggestion) -> "SuggestionOut":
+        return cls(
+            name=s.name,
+            category=s.category,
+            quantity_text=s.quantity_text,
+            note=s.note,
+        )
+
+
+class RecurringTemplateOut(BaseModel):
+    id: str
+    household_id: str
+    name: str
+    quantity_text: str | None
+    note: str | None
+    category: Category
+    cadence: Cadence
+    day_of_week: int | None
+    day_of_month: int | None
+    active: bool
+    last_applied_at: datetime | None
+    created_at: datetime
+
+    @classmethod
+    def from_domain(cls, tpl: RecurringTemplate) -> "RecurringTemplateOut":
+        return cls(
+            id=tpl.id,
+            household_id=tpl.household_id,
+            name=tpl.name,
+            quantity_text=tpl.quantity_text,
+            note=tpl.note,
+            category=tpl.category,
+            cadence=tpl.cadence,
+            day_of_week=tpl.day_of_week,
+            day_of_month=tpl.day_of_month,
+            active=tpl.active,
+            last_applied_at=tpl.last_applied_at,
+            created_at=tpl.created_at,
+        )
+
+
+class RecurringListResponse(BaseModel):
+    templates: list[RecurringTemplateOut]
+
+
+class CreateRecurringRequest(BaseModel):
+    name: str
+    quantity_text: str | None = None
+    note: str | None = None
+    category: Category = Category.OTHER
+    cadence: Cadence = Cadence.WEEKLY
+    day_of_week: int | None = None
+    day_of_month: int | None = None
+
+
+class UpdateRecurringRequest(BaseModel):
+    name: str | None = None
+    quantity_text: str | None = None
+    note: str | None = None
+    category: Category | None = None
+    cadence: Cadence | None = None
+    day_of_week: int | None = None
+    day_of_month: int | None = None
+    active: bool | None = None
+
+
+class ApplyRecurringRequest(BaseModel):
+    template_ids: list[str]
+
+
+class ApplyRecurringResponse(BaseModel):
+    items: list[ItemOut]
 
 
 class ListItemsResponse(BaseModel):

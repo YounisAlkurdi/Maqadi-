@@ -39,6 +39,14 @@ from app.application.push import (
     SubscribePush,
     UnsubscribePush,
 )
+from app.application.recurring import (
+    ApplyRecurringTemplates,
+    CreateRecurringTemplate,
+    DeleteRecurringTemplate,
+    ListDueRecurringTemplates,
+    ListRecurringTemplates,
+    UpdateRecurringTemplate,
+)
 from app.config import Settings
 from app.infrastructure.clock import SystemClock
 from app.infrastructure.db import create_db_engine, create_session_factory
@@ -54,6 +62,7 @@ from app.infrastructure.repos import (
     SqlItemRepo,
     SqlMemberRepo,
     SqlPushSubscriptionRepo,
+    SqlRecurringTemplateRepo,
 )
 
 
@@ -63,6 +72,7 @@ class AppContainer:
     member_repo: SqlMemberRepo
     item_repo: SqlItemRepo
     item_event_repo: SqlItemEventRepo
+    recurring_repo: SqlRecurringTemplateRepo
     push_subscription_repo: SqlPushSubscriptionRepo
     push_notifier: WebPushNotifier
     vapid_public_key: str
@@ -90,6 +100,12 @@ class AppContainer:
     archive_bought: ArchiveBought
     list_recent_bought: ListRecentBought
     get_suggestions: GetSuggestions
+    list_recurring: ListRecurringTemplates
+    create_recurring: CreateRecurringTemplate
+    update_recurring: UpdateRecurringTemplate
+    delete_recurring: DeleteRecurringTemplate
+    list_due_recurring: ListDueRecurringTemplates
+    apply_recurring: ApplyRecurringTemplates
     preview_paste: PreviewPaste
     confirm_paste: ConfirmPaste
     subscribe_push: SubscribePush
@@ -106,6 +122,7 @@ def build_container(settings: Settings) -> tuple[AppContainer, object]:
     member_repo = SqlMemberRepo(session_factory)
     item_repo = SqlItemRepo(session_factory)
     item_event_repo = SqlItemEventRepo(session_factory)
+    recurring_repo = SqlRecurringTemplateRepo(session_factory)
     push_subscription_repo = SqlPushSubscriptionRepo(session_factory)
     push_notifier = WebPushNotifier(
         vapid_private_key=settings.vapid_private_key,
@@ -133,6 +150,7 @@ def build_container(settings: Settings) -> tuple[AppContainer, object]:
         member_repo=member_repo,
         item_repo=item_repo,
         item_event_repo=item_event_repo,
+        recurring_repo=recurring_repo,
         push_subscription_repo=push_subscription_repo,
         push_notifier=push_notifier,
         vapid_public_key=settings.vapid_public_key.strip(),
@@ -160,6 +178,14 @@ def build_container(settings: Settings) -> tuple[AppContainer, object]:
         archive_bought=ArchiveBought(item_repo, clock),
         list_recent_bought=ListRecentBought(item_repo),
         get_suggestions=GetSuggestions(item_repo),
+        list_recurring=ListRecurringTemplates(recurring_repo),
+        create_recurring=CreateRecurringTemplate(recurring_repo, clock),
+        update_recurring=UpdateRecurringTemplate(recurring_repo),
+        delete_recurring=DeleteRecurringTemplate(recurring_repo),
+        list_due_recurring=ListDueRecurringTemplates(recurring_repo, item_repo, clock),
+        apply_recurring=ApplyRecurringTemplates(
+            recurring_repo, item_repo, clock, event_bus=push_event_bus
+        ),
         preview_paste=PreviewPaste(
             extractor, item_repo, member_repo, max_paste_chars=settings.max_paste_chars
         ),

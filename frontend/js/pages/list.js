@@ -1,4 +1,22 @@
-﻿import { assignItem, confirmPaste, createItem, deleteItem, getSuggestions, listItems, previewPaste, restoreItem, setItemStatus, unassignItem, updateItem } from "../api.js";
+﻿import {
+  applyRecurring,
+  assignItem,
+  confirmPaste,
+  createItem,
+  createRecurring,
+  deleteItem,
+  deleteRecurring,
+  getDueRecurring,
+  getSuggestions,
+  listItems,
+  listRecurring,
+  previewPaste,
+  restoreItem,
+  setItemStatus,
+  unassignItem,
+  updateItem,
+  updateRecurring,
+} from "../api.js";
 import { CATEGORY_META, CATEGORY_ORDER } from "../components/categories.js";
 import { renderCategoryGroup } from "../components/category-group.js";
 import { suggestCategory } from "../components/keywords.js";
@@ -9,16 +27,8 @@ import { initVoiceInput } from "../voice.js";
 
 const POLL_INTERVAL_MS = 5000;
 
-// --- Autocomplete state ---
-let _suggestions = [];
-
-async function loadSuggestions() {
-  try {
-    _suggestions = await getSuggestions();
-  } catch {
-    _suggestions = [];
-  }
-}
+// --- Autocomplete state (F23: ?q= after 2 chars, keyboard + listbox, prefill) ---
+let _autocompleteTimer = null;
 
 function buildAutocomplete(inputEl) {
   const wrapper = inputEl.parentElement;
@@ -47,52 +57,119 @@ function buildAutocomplete(inputEl) {
   ].join(";");
   wrapper.appendChild(list);
 
+  let currentMatches = [];
+  let activeIndex = -1;
+
   function closeList() {
     list.style.display = "none";
     list.replaceChildren();
+    currentMatches = [];
+    activeIndex = -1;
   }
 
-  function showSuggestions(query) {
-    const q = query.trim();
-    if (!q || _suggestions.length === 0) { closeList(); return; }
+  function applySuggestion(s) {
+    inputEl.value = s.name;
+    quickExtras.hidden = false;
+    if (s.category) {
+      quickCategory.value = s.category;
+      state.quickCategoryTouched = true;
+    }
+    if (s.quantity_text) {
+      quickQty.value = s.quantity_text;
+    }
+    if (s.note) {
+      quickNote.value = s.note;
+    }
+    closeList();
+    inputEl.focus();
+  }
 
-    const matches = _suggestions.filter((s) =>
-      s.includes(q) || s.startsWith(q)
-    ).slice(0, 8);
+  function updateHighlight() {
+    const options = list.querySelectorAll('[role="option"]');
+    options.forEach((opt, i) => {
+      const selected = i === activeIndex;
+      opt.setAttribute("aria-selected", String(selected));
+      opt.style.background = selected ? "var(--color-primary-tint)" : "";
+    });
+  }
 
-    if (matches.length === 0) { closeList(); return; }
+  function renderMatches(matches) {
+    currentMatches = matches;
+    activeIndex = -1;
+    if (!matches || matches.length === 0) {
+      closeList();
+      return;
+    }
 
     list.replaceChildren();
-    matches.forEach((name) => {
+    matches.slice(0, 5).forEach((s, idx) => {
       const li = document.createElement("li");
       li.setAttribute("role", "option");
-      li.style.cssText = "padding:var(--space-2) var(--space-3);cursor:pointer;";
-      li.textContent = name;
+      li.setAttribute("aria-selected", "false");
+      li.style.cssText =
+        "padding:var(--space-2) var(--space-3);cursor:pointer;display:flex;justify-content:space-between;gap:8px;";
+      const nameSpan = document.createElement("span");
+      nameSpan.textContent = s.name;
+      li.appendChild(nameSpan);
+
+      const details = [s.quantity_text, s.note].filter(Boolean).join(" · ");
+      if (details) {
+        const metaSpan = document.createElement("span");
+        metaSpan.style.cssText = "color:var(--color-text-muted);font-size:0.8rem;";
+        metaSpan.textContent = details;
+        li.appendChild(metaSpan);
+      }
+
       li.addEventListener("mousedown", (e) => {
         e.preventDefault();
-        inputEl.value = name;
-        inputEl.dispatchEvent(new Event("input"));
-        closeList();
-        inputEl.focus();
+        applySuggestion(s);
       });
-      li.addEventListener("mouseover", () => { li.style.background = "var(--color-surface-raised)"; });
-      li.addEventListener("mouseout", () => { li.style.background = ""; });
+      li.addEventListener("mouseover", () => {
+        activeIndex = idx;
+        updateHighlight();
+      });
       list.appendChild(li);
     });
     list.style.display = "block";
   }
 
-  inputEl.addEventListener("input", () => showSuggestions(inputEl.value));
+  inputEl.addEventListener("input", () => {
+    const q = inputEl.value.trim();
+    if (_autocompleteTimer) clearTimeout(_autocompleteTimer);
+    if (q.length < 2) {
+      closeList();
+      return;
+    }
+    _autocompleteTimer = setTimeout(async () => {
+      try {
+        const matches = await getSuggestions(q);
+        if (inputEl.value.trim() === q) {
+          renderMatches(Array.isArray(matches) ? matches : []);
+        }
+      } catch {
+        closeList();
+      }
+    }, 150);
+  });
+
   inputEl.addEventListener("blur", () => setTimeout(closeList, 150));
   inputEl.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") closeList();
+    if (list.style.display !== "block" || currentMatches.length === 0) return;
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      activeIndex = (activeIndex + 1) % currentMatches.length;
+      updateHighlight();
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      activeIndex = (activeIndex - 1 + currentMatches.length) % currentMatches.length;
+      updateHighlight();
+    } else if (e.key === "Enter" && activeIndex >= 0) {
+      e.preventDefault();
+      applySuggestion(currentMatches[activeIndex]);
+    } else if (e.key === "Escape") {
+      closeList();
+    }
   });
-}
-
-function addToSuggestions(name) {
-  if (name && !_suggestions.includes(name)) {
-    _suggestions.unshift(name);
-  }
 }
 
 const state = {
@@ -420,7 +497,6 @@ async function submitQuickAdd({ keepOpen = false } = {}) {
     state.items = [created, ...state.items];
     state.etag = null;
     renderList();
-    addToSuggestions(created.name);
 
     quickName.value = "";
     quickQty.value = "";
@@ -671,13 +747,242 @@ async function init() {
   }
   populateAssigneeSelect(quickAssignee);
   populateAssigneeSelect(editAssignee);
+  populateCategorySelect(recurringCategory);
   buildAutocomplete(quickName);
-  loadSuggestions();
   await fetchItems({ force: true });
+  loadDueRecurring();
   startPolling();
 }
 
 init();
+
+// --- F22: Recurring Templates (due banner + management modal) ---
+const dueBannerEl = document.getElementById("recurring-due-banner");
+const dueListEl = document.getElementById("recurring-due-list");
+const dueConfirmBtn = document.getElementById("recurring-due-confirm");
+const dueDismissBtn = document.getElementById("recurring-due-dismiss");
+
+const recurringOpenBtn = document.getElementById("recurring-open-btn");
+const recurringBackdrop = document.getElementById("recurring-dialog-backdrop");
+const recurringCloseBtn = document.getElementById("recurring-dialog-close");
+const recurringForm = document.getElementById("recurring-create-form");
+const recurringName = document.getElementById("recurring-name");
+const recurringQty = document.getElementById("recurring-qty");
+const recurringNote = document.getElementById("recurring-note");
+const recurringCategory = document.getElementById("recurring-category");
+const recurringCadence = document.getElementById("recurring-cadence");
+const recurringWeekday = document.getElementById("recurring-weekday");
+const recurringMonthday = document.getElementById("recurring-monthday");
+const recurringError = document.getElementById("recurring-error");
+const recurringListEl = document.getElementById("recurring-list");
+const editMakeRecurringBtn = document.getElementById("edit-make-recurring");
+
+let dueTemplates = [];
+const CADENCE_LABELS = { weekly: "أسبوعياً", biweekly: "كل أسبوعين", monthly: "شهرياً" };
+const WEEKDAY_LABELS = ["الإثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد"];
+
+async function loadDueRecurring() {
+  try {
+    const res = await getDueRecurring();
+    dueTemplates = (res && res.templates) || [];
+    if (dueTemplates.length === 0) {
+      dueBannerEl.hidden = true;
+      return;
+    }
+    dueListEl.replaceChildren();
+    dueTemplates.forEach((tpl) => {
+      const label = document.createElement("label");
+      label.className = "recurring-due-row";
+      const cb = document.createElement("input");
+      cb.type = "checkbox";
+      cb.checked = true;
+      cb.value = tpl.id;
+      const text = document.createElement("span");
+      const qtyPart = tpl.quantity_text ? ` (${tpl.quantity_text})` : "";
+      text.textContent = `${tpl.name}${qtyPart}`;
+      label.appendChild(cb);
+      label.appendChild(text);
+      dueListEl.appendChild(label);
+    });
+    dueBannerEl.hidden = false;
+  } catch {
+    dueBannerEl.hidden = true;
+  }
+}
+
+if (dueDismissBtn) {
+  dueDismissBtn.addEventListener("click", () => {
+    dueBannerEl.hidden = true;
+  });
+}
+
+if (dueConfirmBtn) {
+  dueConfirmBtn.addEventListener("click", async () => {
+    const ids = Array.from(dueListEl.querySelectorAll('input[type="checkbox"]:checked')).map(
+      (el) => el.value
+    );
+    if (ids.length === 0) {
+      dueBannerEl.hidden = true;
+      return;
+    }
+    dueConfirmBtn.disabled = true;
+    try {
+      const res = await applyRecurring(ids);
+      const count = (res && res.items ? res.items.length : 0);
+      dueBannerEl.hidden = true;
+      await fetchItems({ force: true });
+      if (count > 0) {
+        showToast(toastRoot, `تمت إضافة ${count} غرض متكرر للقائمة`);
+      }
+    } catch (err) {
+      errorEl.textContent = err.message || "تعذر إضافة الأغراض المتكررة.";
+      errorEl.hidden = false;
+    } finally {
+      dueConfirmBtn.disabled = false;
+    }
+  });
+}
+
+function syncCadenceInputs() {
+  const isMonthly = recurringCadence.value === "monthly";
+  recurringWeekday.hidden = isMonthly;
+  recurringMonthday.hidden = !isMonthly;
+}
+
+async function renderRecurringList() {
+  recurringListEl.replaceChildren();
+  try {
+    const data = await listRecurring();
+    const templates = (data && data.templates) || [];
+    if (templates.length === 0) {
+      const p = document.createElement("p");
+      p.className = "page-subtitle";
+      p.textContent = "لا توجد أغراض متكررة بعد.";
+      recurringListEl.appendChild(p);
+      return;
+    }
+    templates.forEach((tpl) => {
+      const row = document.createElement("div");
+      row.className = "history-row";
+
+      const info = document.createElement("div");
+      info.className = "history-info";
+      const title = document.createElement("div");
+      title.className = "history-name";
+      title.textContent = tpl.name;
+      const meta = document.createElement("div");
+      meta.className = "history-meta";
+      const sched =
+        tpl.cadence === "monthly"
+          ? `يوم ${tpl.day_of_month || 1}`
+          : WEEKDAY_LABELS[tpl.day_of_week || 0];
+      meta.textContent = `${CADENCE_LABELS[tpl.cadence] || tpl.cadence} · ${sched}${tpl.active ? "" : " (متوقف)"}`;
+      info.appendChild(title);
+      info.appendChild(meta);
+
+      const actions = document.createElement("div");
+      actions.className = "dialog-actions-end";
+
+      const toggleBtn = document.createElement("button");
+      toggleBtn.type = "button";
+      toggleBtn.className = "btn btn-secondary";
+      toggleBtn.textContent = tpl.active ? "إيقاف" : "تفعيل";
+      toggleBtn.addEventListener("click", async () => {
+        await updateRecurring(tpl.id, { active: !tpl.active });
+        await renderRecurringList();
+      });
+
+      const delBtn = document.createElement("button");
+      delBtn.type = "button";
+      delBtn.className = "btn btn-text btn-danger-text";
+      delBtn.textContent = "حذف";
+      delBtn.addEventListener("click", async () => {
+        await deleteRecurring(tpl.id);
+        await renderRecurringList();
+      });
+
+      actions.appendChild(toggleBtn);
+      actions.appendChild(delBtn);
+      row.appendChild(info);
+      row.appendChild(actions);
+      recurringListEl.appendChild(row);
+    });
+  } catch (err) {
+    recurringError.textContent = err.message || "تعذر تحميل الأغراض المتكررة.";
+    recurringError.hidden = false;
+  }
+}
+
+function openRecurringModal(prefill = null) {
+  recurringError.hidden = true;
+  if (prefill) {
+    recurringName.value = prefill.name || "";
+    recurringQty.value = prefill.quantity_text || "";
+    recurringNote.value = prefill.note || "";
+    recurringCategory.value = prefill.category || "other";
+  } else {
+    recurringForm.reset();
+  }
+  syncCadenceInputs();
+  recurringBackdrop.hidden = false;
+  renderRecurringList();
+  recurringName.focus();
+}
+
+if (recurringOpenBtn) {
+  recurringOpenBtn.addEventListener("click", () => openRecurringModal());
+}
+if (recurringCloseBtn) {
+  recurringCloseBtn.addEventListener("click", () => {
+    recurringBackdrop.hidden = true;
+  });
+}
+if (recurringBackdrop) {
+  recurringBackdrop.addEventListener("click", (e) => {
+    if (e.target === recurringBackdrop) recurringBackdrop.hidden = true;
+  });
+}
+if (recurringCadence) {
+  recurringCadence.addEventListener("change", syncCadenceInputs);
+}
+if (editMakeRecurringBtn) {
+  editMakeRecurringBtn.addEventListener("click", () => {
+    const item = state.editingItem;
+    closeEditDialog();
+    openRecurringModal(item);
+  });
+}
+if (recurringForm) {
+  recurringForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const name = recurringName.value.trim();
+    if (!name) {
+      recurringError.textContent = "اكتب اسم الغرض.";
+      recurringError.hidden = false;
+      return;
+    }
+    recurringError.hidden = true;
+    try {
+      const cadence = recurringCadence.value;
+      await createRecurring({
+        name,
+        quantity_text: recurringQty.value.trim() || null,
+        note: recurringNote.value.trim() || null,
+        category: recurringCategory.value || "other",
+        cadence,
+        day_of_week: cadence === "monthly" ? null : Number(recurringWeekday.value),
+        day_of_month: cadence === "monthly" ? Number(recurringMonthday.value) : null,
+      });
+      recurringForm.reset();
+      syncCadenceInputs();
+      await renderRecurringList();
+      await loadDueRecurring();
+    } catch (err) {
+      recurringError.textContent = err.message || "تعذر حفظ الغرض المتكرر.";
+      recurringError.hidden = false;
+    }
+  });
+}
 
 // --- WhatsApp Paste Modal ---
 const pasteOpenBtn = document.getElementById("paste-open-btn");
