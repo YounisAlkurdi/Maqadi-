@@ -32,6 +32,24 @@ def validate_item_name(name: str) -> str:
     return trimmed
 
 
+MAX_NOTE_LENGTH = 200
+
+
+def validate_item_note(note: str | None) -> str | None:
+    """Validate and trim an optional item note (max 200 chars on write)."""
+    if note is None:
+        return None
+    trimmed = note.strip()
+    if not trimmed:
+        return None
+    if len(trimmed) > MAX_NOTE_LENGTH:
+        raise ValidationError(
+            f"الملاحظة يجب أن لا تتجاوز {MAX_NOTE_LENGTH} حرف",
+            code="note_too_long",
+        )
+    return trimmed
+
+
 def sort_items(items: list[Item]) -> list[Item]:
     """Sort items: open urgent first, then created_at ascending; bought at the end."""
     return sorted(
@@ -125,7 +143,7 @@ class AddItem:
             quantity_text=quantity_text.strip()
             if quantity_text and quantity_text.strip()
             else None,
-            note=note.strip() if note and note.strip() else None,
+            note=validate_item_note(note),
             category=category,
             status=ItemStatus.OPEN,
             urgency=urgency,
@@ -210,7 +228,7 @@ class UpdateItem:
         new_note = item.note
         if note is not _UNSET:
             assert note is None or isinstance(note, str)
-            new_note = note.strip() if note and note.strip() else None
+            new_note = validate_item_note(note)
 
         new_category = item.category
         if category is not _UNSET:

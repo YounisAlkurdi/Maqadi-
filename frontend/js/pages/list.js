@@ -120,6 +120,7 @@ const quickForm = document.getElementById("quick-add-form");
 const quickName = document.getElementById("quick-add-name");
 const quickExtras = document.getElementById("quick-add-extras");
 const quickQty = document.getElementById("quick-add-qty");
+const quickNote = document.getElementById("quick-add-note");
 const quickCategory = document.getElementById("quick-add-category");
 const quickUrgentBtn = document.getElementById("quick-add-urgent");
 const quickMoreBtn = document.getElementById("quick-add-more");
@@ -308,6 +309,7 @@ async function submitQuickAdd({ keepOpen = false } = {}) {
     const created = await createItem({
       name,
       quantity_text: quickQty.value.trim() || null,
+      note: quickNote.value.trim() || null,
       category: quickCategory.value || "other",
       urgency: state.quickUrgent ? "urgent" : "normal",
     });
@@ -318,6 +320,7 @@ async function submitQuickAdd({ keepOpen = false } = {}) {
 
     quickName.value = "";
     quickQty.value = "";
+    quickNote.value = "";
     state.quickUrgent = false;
     state.quickCategoryTouched = false;
     quickUrgentBtn.setAttribute("aria-pressed", "false");
@@ -643,8 +646,20 @@ function renderPastePreview(data) {
       meta.appendChild(mergeBadge);
     }
 
+    const noteInput = document.createElement("input");
+    noteInput.type = "text";
+    noteInput.maxLength = 200;
+    noteInput.className = "input paste-note-input";
+    noteInput.placeholder = "ملاحظة (اختياري)";
+    noteInput.value = item.note || "";
+    noteInput.setAttribute("aria-label", `ملاحظة ${item.name}`);
+    noteInput.addEventListener("input", () => {
+      state.pastePreviewItems[idx].note = noteInput.value.trim() || null;
+    });
+
     info.appendChild(title);
     info.appendChild(meta);
+    info.appendChild(noteInput);
     row.appendChild(cb);
     row.appendChild(info);
     pastePreviewList.appendChild(row);

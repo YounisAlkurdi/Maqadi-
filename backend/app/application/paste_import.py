@@ -4,6 +4,7 @@ import uuid
 from dataclasses import dataclass, replace
 from typing import Literal
 
+from app.application.items import validate_item_note
 from app.domain.entities import Item
 from app.domain.enums import Category, ItemSource, ItemStatus, Urgency
 from app.domain.errors import ValidationError
@@ -21,6 +22,7 @@ class PreviewItem:
     source_snippet: str
     confidence: float
     merge_with_item_id: str | None
+    note: str | None = None
 
 
 @dataclass(frozen=True)
@@ -34,6 +36,7 @@ class PreviewPasteResult:
 class ConfirmItemInput:
     name: str
     quantity_text: str | None = None
+    note: str | None = None
     category: Category = Category.OTHER
     urgency: Urgency = Urgency.NORMAL
     requested_by: str | None = None
@@ -88,6 +91,7 @@ class PreviewPaste:
                     source_snippet=ext.source_snippet,
                     confidence=ext.confidence,
                     merge_with_item_id=merge_id,
+                    note=ext.note,
                 )
             )
 
@@ -138,6 +142,7 @@ class ConfirmPaste:
                 if entry.quantity_text and entry.quantity_text.strip()
                 else None
             )
+            entry_note = validate_item_note(entry.note)
             requester_id = (
                 member_id_by_name.get(entry.requested_by, current_member_id)
                 if entry.requested_by
@@ -147,9 +152,9 @@ class ConfirmPaste:
             if entry.merge_with_item_id:
                 existing = await self._item_repo.get_by_id(household_id, entry.merge_with_item_id)
                 if existing is not None and existing.status == ItemStatus.OPEN:
-                    merged_note = existing.note
+                    merged_note = existing.note or entry_note
                     if qty and qty != existing.quantity_text:
-                        merged_note = f"{existing.note} | {qty}" if existing.note else qty
+                        merged_note = f"{merged_note} | {qty}" if merged_note else qty
                     updated = replace(
                         existing,
                         note=merged_note,
@@ -171,7 +176,7 @@ class ConfirmPaste:
                 name=clean_name,
                 name_normalized=norm,
                 quantity_text=qty,
-                note=None,
+                note=entry_note,
                 category=entry.category,
                 status=ItemStatus.OPEN,
                 urgency=entry.urgency,

@@ -191,6 +191,7 @@ class PastePreviewRequest(BaseModel):
 class PreviewItemOut(BaseModel):
     name: str
     quantity_text: str | None
+    note: str | None = None
     category: Category
     urgency: Urgency
     requested_by: str | None
@@ -208,6 +209,7 @@ class PastePreviewResponse(BaseModel):
 class ConfirmItemIn(BaseModel):
     name: str
     quantity_text: str | None = None
+    note: str | None = None
     category: Category = Category.OTHER
     urgency: Urgency = Urgency.NORMAL
     requested_by: str | None = None

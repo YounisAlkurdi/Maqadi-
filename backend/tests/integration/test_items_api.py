@@ -345,3 +345,41 @@ def test_f17_item_permissions_403_for_non_admin_members(client: TestClient) -> N
         == 200
     )
     assert client.post("/api/v1/items/clear-bought", headers=admin_hdr).status_code == 200
+
+
+def test_f18_item_note_validation_422(client: TestClient) -> None:
+    """Creating or updating an item with note > 200 chars returns 422."""
+    hh = _create_household(client, "بيت الملاحظات", "أبو أحمد")
+    hdr = _auth(hh["token"])
+
+    too_long = client.post(
+        "/api/v1/items",
+        json={"name": "لبن", "note": "س" * 201},
+        headers=hdr,
+    )
+    assert too_long.status_code == 422
+    assert too_long.json()["error"]["code"] == "note_too_long"
+
+    created = client.post(
+        "/api/v1/items",
+        json={"name": "لبن", "note": "  المراعي كامل الدسم  "},
+        headers=hdr,
+    )
+    assert created.status_code == 201
+    item = created.json()
+    assert item["note"] == "المراعي كامل الدسم"
+
+    bad_patch = client.patch(
+        f"/api/v1/items/{item['id']}",
+        json={"note": "ص" * 201},
+        headers=hdr,
+    )
+    assert bad_patch.status_code == 422
+
+    ok_patch = client.patch(
+        f"/api/v1/items/{item['id']}",
+        json={"note": "قليل الدسم"},
+        headers=hdr,
+    )
+    assert ok_patch.status_code == 200
+    assert ok_patch.json()["note"] == "قليل الدسم"

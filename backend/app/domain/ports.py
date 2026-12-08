@@ -17,6 +17,7 @@ class ExtractedItem:
     requested_by: str | None
     source_snippet: str
     confidence: float
+    note: str | None = None
 
 
 @dataclass(frozen=True)

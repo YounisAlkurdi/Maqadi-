@@ -58,6 +58,13 @@ export function renderItemRow(item, membersById, { onToggle, onEdit, currentMemb
     main.appendChild(urgentChip);
   }
 
+  if (item.note) {
+    const noteEl = document.createElement("div");
+    noteEl.className = "item-note";
+    noteEl.textContent = item.note;
+    main.appendChild(noteEl);
+  }
+
   const meta = document.createElement("div");
   meta.className = "item-meta";
 

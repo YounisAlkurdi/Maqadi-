@@ -170,3 +170,71 @@ async def test_set_status_and_archive_bought() -> None:
 
     res = await list_uc.execute(household_id="hh-1")
     assert res.items == []
+
+
+async def test_note_length_enforced_on_write_but_legacy_long_notes_readable() -> None:
+    from app.domain.entities import Item
+    from app.domain.enums import ItemSource
+
+    repo = FakeItemRepo()
+    clock = FakeClock()
+    add_uc = AddItem(repo, clock)
+    update_uc = UpdateItem(repo, clock)
+    list_uc = ListItems(repo)
+    member = Member(
+        id="m-1",
+        household_id="hh-1",
+        display_name="أبو أحمد",
+        color="#2A7F85",
+        token_hash="h1",
+        created_at=datetime(2026, 11, 27, 12, 0, tzinfo=UTC),
+        role=MemberRole.MEMBER,
+    )
+
+    with pytest.raises(ValidationError) as exc_info:
+        await add_uc.execute(
+            household_id="hh-1",
+            member_id="m-1",
+            name="حليب",
+            note="أ" * 201,
+        )
+    assert exc_info.value.code == "note_too_long"
+
+    # Legacy item with > 200 char note remains readable and can be edited down
+    now = clock.now()
+    legacy = Item(
+        id="legacy-1",
+        household_id="hh-1",
+        name="لبن",
+        name_normalized="لبن",
+        quantity_text=None,
+        note="ب" * 250,
+        category=Category.DAIRY_EGGS,
+        status=ItemStatus.OPEN,
+        urgency=Urgency.NORMAL,
+        requested_by_member_id="m-1",
+        bought_by_member_id=None,
+        source=ItemSource.MANUAL,
+        created_at=now,
+        updated_at=now,
+    )
+    await repo.create(legacy)
+
+    listed = await list_uc.execute(household_id="hh-1")
+    assert len(listed.items[0].note or "") == 250
+
+    with pytest.raises(ValidationError):
+        await update_uc.execute(
+            household_id="hh-1",
+            actor=member,
+            item_id=legacy.id,
+            note="ج" * 201,
+        )
+
+    edited = await update_uc.execute(
+        household_id="hh-1",
+        actor=member,
+        item_id=legacy.id,
+        note="المراعي كامل الدسم",
+    )
+    assert edited.note == "المراعي كامل الدسم"
