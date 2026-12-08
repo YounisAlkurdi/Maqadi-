@@ -5,7 +5,7 @@ from datetime import datetime
 from typing import Any, Literal, Protocol
 
 from app.domain.entities import Household, Item, Member, PushSubscription
-from app.domain.enums import Category, ItemStatus, Urgency
+from app.domain.enums import Category, ItemStatus, MemberRole, Urgency
 
 
 @dataclass(frozen=True)
@@ -45,6 +45,9 @@ class MemberRepo(Protocol):
     async def update_token_and_color(
         self, member_id: str, token_hash: str, color: str
     ) -> Member: ...
+    async def update_role(
+        self, household_id: str, member_id: str, role: MemberRole
+    ) -> Member | None: ...
     async def delete(self, household_id: str, member_id: str) -> bool: ...
 
 

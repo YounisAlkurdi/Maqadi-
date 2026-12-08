@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from app.domain.entities import Household, Item, Member
-from app.domain.enums import ItemStatus
+from app.domain.enums import ItemStatus, MemberRole
 from app.domain.errors import DuplicateItemError, NotFoundError
 
 
@@ -85,6 +85,16 @@ class FakeMemberRepo:
             token_hash=token_hash,
             created_at=existing.created_at,
         )
+        self._by_id[member_id] = updated
+        return updated
+
+    async def update_role(
+        self, household_id: str, member_id: str, role: MemberRole
+    ) -> Member | None:
+        member = self._by_id.get(member_id)
+        if member is None or member.household_id != household_id:
+            return None
+        updated = replace(member, role=role)
         self._by_id[member_id] = updated
         return updated
 

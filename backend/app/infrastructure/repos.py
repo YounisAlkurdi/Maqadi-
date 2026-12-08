@@ -159,6 +159,22 @@ class SqlMemberRepo:
             await session.refresh(row)
             return _to_member(row)
 
+    async def update_role(
+        self, household_id: str, member_id: str, role: MemberRole
+    ) -> Member | None:
+        async with self._session_factory() as session:
+            stmt = select(MemberORM).where(
+                MemberORM.id == member_id,
+                MemberORM.household_id == household_id,
+            )
+            row = (await session.execute(stmt)).scalar_one_or_none()
+            if row is None:
+                return None
+            row.role = role.value
+            await session.commit()
+            await session.refresh(row)
+            return _to_member(row)
+
     async def delete(self, household_id: str, member_id: str) -> bool:
         async with self._session_factory() as session:
             stmt = select(MemberORM).where(

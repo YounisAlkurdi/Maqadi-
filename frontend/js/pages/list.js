@@ -98,6 +98,7 @@ function addToSuggestions(name) {
 const state = {
   items: [],
   etag: null,
+  currentMember: null,
   membersById: new Map(),
   collapsedGroups: new Set(["__bought__"]),
   pollTimer: null,
@@ -221,6 +222,7 @@ function renderList() {
         title: meta.label,
         items: groupItems,
         membersById: state.membersById,
+        currentMember: state.currentMember,
         collapsed: state.collapsedGroups.has(catKey),
         onToggleCollapse: () => {
           if (state.collapsedGroups.has(catKey)) {
@@ -242,6 +244,7 @@ function renderList() {
         title: "تم شراؤه",
         items: boughtItems,
         membersById: state.membersById,
+        currentMember: state.currentMember,
         collapsed: state.collapsedGroups.has("__bought__"),
         onToggleCollapse: () => {
           if (state.collapsedGroups.has("__bought__")) {
@@ -527,6 +530,9 @@ async function init() {
   populateCategorySelect(quickCategory);
   populateCategorySelect(editCategory);
   const me = await initShell("list");
+  if (me) {
+    state.currentMember = me.member || null;
+  }
   if (me && Array.isArray(me.members)) {
     state.membersById = new Map(me.members.map((m) => [m.id, m]));
   }

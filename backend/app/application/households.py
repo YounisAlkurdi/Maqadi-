@@ -9,6 +9,7 @@ from app.domain.entities import Household, Member
 from app.domain.enums import MEMBER_COLORS, MemberRole
 from app.domain.errors import ConflictError, ForbiddenError, NotFoundError, ValidationError
 from app.domain.normalize import normalize_ar
+from app.domain.permissions import Action, can
 from app.domain.ports import Clock, EventBus, HouseholdRepo, MemberRepo, RateLimiter
 
 INVITE_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
@@ -228,8 +229,8 @@ class RotateInviteCode:
         self._household_repo = household_repo
 
     async def execute(self, *, household_id: str, actor: Member) -> str:
-        if actor.role != MemberRole.ADMIN:
-            raise ForbiddenError("فقط مدير البيت يمكنه تجديد رمز الدعوة")
+        if not can(actor, Action.MANAGE_HOUSEHOLD):
+            raise ForbiddenError("هاد الإجراء لمدير البيت فقط")
         for _ in range(10):
             candidate = generate_invite_code()
             if await self._household_repo.get_by_invite_code(candidate) is None:
@@ -256,16 +257,62 @@ class RemoveMember:
         self._member_repo = member_repo
 
     async def execute(self, *, household_id: str, actor: Member, target_member_id: str) -> None:
-        if actor.role != MemberRole.ADMIN:
-            raise ForbiddenError("فقط مدير البيت يمكنه إزالة الأعضاء")
+        if not can(actor, Action.MANAGE_HOUSEHOLD):
+            raise ForbiddenError("هاد الإجراء لمدير البيت فقط")
         if target_member_id == actor.id:
             raise ValidationError(
                 "لا يمكنك إزالة نفسك من العائلة",
                 code="cannot_remove_self",
             )
+        members = await self._member_repo.list_by_household(household_id)
+        target = next((m for m in members if m.id == target_member_id), None)
+        if target is None:
+            raise NotFoundError("Member not found")
+        if target.role == MemberRole.ADMIN:
+            admin_count = sum(1 for m in members if m.role == MemberRole.ADMIN)
+            if admin_count <= 1:
+                raise ValidationError(
+                    "لا يمكن إزالة آخر مدير في البيت",
+                    code="last_manager",
+                )
         deleted = await self._member_repo.delete(household_id, target_member_id)
         if not deleted:
             raise NotFoundError("Member not found")
+
+
+class ChangeMemberRole:
+    """Promote a member to admin or demote another admin to member."""
+
+    def __init__(self, member_repo: MemberRepo) -> None:
+        self._member_repo = member_repo
+
+    async def execute(
+        self,
+        *,
+        household_id: str,
+        actor: Member,
+        target_member_id: str,
+        role: MemberRole,
+    ) -> Member:
+        if not can(actor, Action.MANAGE_HOUSEHOLD):
+            raise ForbiddenError("هاد الإجراء لمدير البيت فقط")
+        members = await self._member_repo.list_by_household(household_id)
+        target = next((m for m in members if m.id == target_member_id), None)
+        if target is None:
+            raise NotFoundError("Member not found")
+
+        if target.role == MemberRole.ADMIN and role == MemberRole.MEMBER:
+            admin_count = sum(1 for m in members if m.role == MemberRole.ADMIN)
+            if admin_count <= 1:
+                raise ValidationError(
+                    "لا يمكن إزالة صلاحية آخر مدير في البيت",
+                    code="last_manager",
+                )
+
+        updated = await self._member_repo.update_role(household_id, target_member_id, role)
+        if updated is None:
+            raise NotFoundError("Member not found")
+        return updated
 
 
 class DeleteSelf:
@@ -274,7 +321,15 @@ class DeleteSelf:
     def __init__(self, member_repo: MemberRepo) -> None:
         self._member_repo = member_repo
 
-    async def execute(self, *, household_id: str, member_id: str) -> None:
-        deleted = await self._member_repo.delete(household_id, member_id)
+    async def execute(self, *, household_id: str, actor: Member) -> None:
+        members = await self._member_repo.list_by_household(household_id)
+        if len(members) > 1 and actor.role == MemberRole.ADMIN:
+            admin_count = sum(1 for m in members if m.role == MemberRole.ADMIN)
+            if admin_count <= 1:
+                raise ValidationError(
+                    "لا يمكن لآخر مدير بيت حذف حسابه قبل ترقية مدير آخر",
+                    code="last_manager",
+                )
+        deleted = await self._member_repo.delete(household_id, actor.id)
         if not deleted:
             raise NotFoundError("Member not found")

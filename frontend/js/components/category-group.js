@@ -4,6 +4,7 @@ export function renderCategoryGroup({
   title,
   items,
   membersById,
+  currentMember = null,
   collapsed = false,
   onToggleCollapse,
   onToggleItem,
@@ -47,7 +48,11 @@ export function renderCategoryGroup({
     ul.className = "item-list";
     for (const item of items) {
       ul.appendChild(
-        renderItemRow(item, membersById, { onToggle: onToggleItem, onEdit: onEditItem })
+        renderItemRow(item, membersById, {
+          onToggle: onToggleItem,
+          onEdit: onEditItem,
+          currentMember,
+        })
       );
     }
     section.appendChild(ul);

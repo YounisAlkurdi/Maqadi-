@@ -1,22 +1,40 @@
-export function renderItemRow(item, membersById, { onToggle, onEdit }) {
+function canEditItem(currentMember, item) {
+  if (!currentMember) return true;
+  if (currentMember.role === "admin") return true;
+  const ownerId = item.added_by_member_id || item.requested_by_member_id;
+  return item.status === "open" && ownerId === currentMember.id;
+}
+
+function canUndoBought(currentMember, item) {
+  if (!currentMember) return true;
+  if (currentMember.role === "admin") return true;
+  return item.bought_by_member_id === currentMember.id;
+}
+
+export function renderItemRow(item, membersById, { onToggle, onEdit, currentMember = null }) {
   const isBought = item.status === "bought";
   const row = document.createElement("li");
   row.className = isBought ? "item-row item-row--bought" : "item-row";
   row.dataset.itemId = item.id;
 
-  const checkBtn = document.createElement("button");
-  checkBtn.type = "button";
+  const allowToggle = !isBought || canUndoBought(currentMember, item);
+  const checkBtn = document.createElement(allowToggle ? "button" : "span");
+  if (allowToggle) {
+    checkBtn.type = "button";
+    checkBtn.setAttribute("role", "checkbox");
+    checkBtn.setAttribute("aria-checked", String(isBought));
+    checkBtn.setAttribute(
+      "aria-label",
+      isBought ? `إلغاء شراء ${item.name}` : `تحديد ${item.name} كمُشترى`
+    );
+    checkBtn.addEventListener("click", () => onToggle(item));
+  } else {
+    checkBtn.setAttribute("aria-hidden", "true");
+  }
   checkBtn.className = isBought ? "item-check item-check--checked" : "item-check";
-  checkBtn.setAttribute("role", "checkbox");
-  checkBtn.setAttribute("aria-checked", String(isBought));
-  checkBtn.setAttribute(
-    "aria-label",
-    isBought ? `إلغاء شراء ${item.name}` : `تحديد ${item.name} كمُشترى`
-  );
   if (isBought) {
     checkBtn.textContent = "✓";
   }
-  checkBtn.addEventListener("click", () => onToggle(item));
 
   const main = document.createElement("div");
   main.className = "item-main";
@@ -63,7 +81,7 @@ export function renderItemRow(item, membersById, { onToggle, onEdit }) {
     meta.appendChild(memberWrap);
   }
 
-  if (onEdit) {
+  if (onEdit && canEditItem(currentMember, item)) {
     const editBtn = document.createElement("button");
     editBtn.type = "button";
     editBtn.className = "item-edit-btn";

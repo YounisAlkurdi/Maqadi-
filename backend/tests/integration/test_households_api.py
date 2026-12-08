@@ -285,3 +285,72 @@ def test_delete_me_household_isolation(client: TestClient) -> None:
     assert admin_me.status_code == 200
     member_ids = [m["id"] for m in admin_me.json()["members"]]
     assert joined["member"]["id"] not in member_ids
+
+
+def test_change_member_role_permissions_last_admin_and_isolation(client: TestClient) -> None:
+    """Admin can promote/demote managers; last admin cannot demote or self-delete with others."""
+    hh1 = client.post(
+        "/api/v1/households",
+        json={"household_name": "بيت 1", "display_name": "أبو أحمد", "color": MEMBER_COLORS[0]},
+    ).json()
+    hh2 = client.post(
+        "/api/v1/households",
+        json={"household_name": "بيت 2", "display_name": "خالد", "color": MEMBER_COLORS[1]},
+    ).json()
+    member = client.post(
+        "/api/v1/households/join",
+        json={"invite_code": hh1["invite_code"], "display_name": "سارة", "color": MEMBER_COLORS[2]},
+    ).json()
+
+    admin_hdr = {"Authorization": f"Bearer {hh1['member_token']}"}
+    member_hdr = {"Authorization": f"Bearer {member['member_token']}"}
+    hh2_hdr = {"Authorization": f"Bearer {hh2['member_token']}"}
+
+    # Non-admin cannot change roles -> 403
+    forbidden = client.patch(
+        f"/api/v1/households/members/{member['member']['id']}/role",
+        json={"role": "admin"},
+        headers=member_hdr,
+    )
+    assert forbidden.status_code == 403
+    assert forbidden.json()["error"]["code"] == "forbidden"
+
+    # Cross-household isolation -> 404
+    cross = client.patch(
+        f"/api/v1/households/members/{member['member']['id']}/role",
+        json={"role": "admin"},
+        headers=hh2_hdr,
+    )
+    assert cross.status_code == 404
+
+    # Sole admin cannot demote self -> 422
+    demote_last = client.patch(
+        f"/api/v1/households/members/{hh1['member']['id']}/role",
+        json={"role": "member"},
+        headers=admin_hdr,
+    )
+    assert demote_last.status_code == 422
+    assert demote_last.json()["error"]["code"] == "last_manager"
+
+    # Sole admin cannot self-delete while other members exist -> 422
+    self_del_blocked = client.delete("/api/v1/me", headers=admin_hdr)
+    assert self_del_blocked.status_code == 422
+    assert self_del_blocked.json()["error"]["code"] == "last_manager"
+
+    # Admin promotes member -> 200
+    promoted = client.patch(
+        f"/api/v1/households/members/{member['member']['id']}/role",
+        json={"role": "admin"},
+        headers=admin_hdr,
+    )
+    assert promoted.status_code == 200
+    assert promoted.json()["role"] == "admin"
+
+    # Now original admin can demote self -> 200, and second admin can rotate code
+    demoted = client.patch(
+        f"/api/v1/households/members/{hh1['member']['id']}/role",
+        json={"role": "member"},
+        headers=member_hdr,
+    )
+    assert demoted.status_code == 200
+    assert demoted.json()["role"] == "member"

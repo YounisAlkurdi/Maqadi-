@@ -134,6 +134,9 @@ async function init() {
   if (me && Array.isArray(me.members)) {
     membersById = new Map(me.members.map((m) => [m.id, m]));
   }
+  if (me && me.member && me.member.role !== "admin") {
+    clearBoughtBtn.hidden = true;
+  }
   await loadHistory();
 }
 

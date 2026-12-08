@@ -1,4 +1,5 @@
 import {
+  changeMemberRole,
   clearToken,
   deleteMe,
   getVapidPublicKey,
@@ -69,6 +70,8 @@ function renderMembers(members, currentMemberId, isAdmin = currentIsAdmin) {
   currentMembers = members;
   currentActorId = currentMemberId;
   currentIsAdmin = isAdmin;
+  const adminCount = members.filter((m) => m.role === "admin").length;
+  deleteAccountBtn.hidden = isAdmin && adminCount <= 1 && members.length > 1;
   subtitleEl.textContent = `${members.length} أعضاء في البيت`;
   membersListEl.replaceChildren();
   for (const member of members) {
@@ -99,12 +102,40 @@ function renderMembers(members, currentMemberId, isAdmin = currentIsAdmin) {
       badge.textContent = "أنت";
       li.appendChild(badge);
     } else if (isAdmin) {
-      const removeBtn = document.createElement("button");
-      removeBtn.type = "button";
-      removeBtn.className = "btn btn-text member-remove-btn";
-      removeBtn.textContent = "إزالة";
-      removeBtn.addEventListener("click", () => openRemoveDialog(member));
-      li.appendChild(removeBtn);
+      if (member.role !== "admin" || adminCount > 1) {
+        const nextRole = member.role === "admin" ? "member" : "admin";
+        const roleBtn = document.createElement("button");
+        roleBtn.type = "button";
+        roleBtn.className = "btn btn-text";
+        roleBtn.textContent = nextRole === "admin" ? "ترقية لمدير" : "إزالة الإدارة";
+        roleBtn.addEventListener("click", async () => {
+          roleBtn.disabled = true;
+          try {
+            const updated = await changeMemberRole(member.id, nextRole);
+            const next = currentMembers.map((m) => (m.id === updated.id ? updated : m));
+            renderMembers(next, currentActorId, currentIsAdmin);
+            notify(
+              nextRole === "admin"
+                ? `تمت ترقية ${member.display_name} لمدير البيت`
+                : `تمت إزالة صلاحية الإدارة عن ${member.display_name}`
+            );
+          } catch (err) {
+            errorEl.textContent = err.message || "تعذر تحديث الدور";
+            errorEl.hidden = false;
+            roleBtn.disabled = false;
+          }
+        });
+        li.appendChild(roleBtn);
+      }
+
+      if (member.role !== "admin" || adminCount > 1) {
+        const removeBtn = document.createElement("button");
+        removeBtn.type = "button";
+        removeBtn.className = "btn btn-text member-remove-btn";
+        removeBtn.textContent = "إزالة";
+        removeBtn.addEventListener("click", () => openRemoveDialog(member));
+        li.appendChild(removeBtn);
+      }
     }
 
     membersListEl.appendChild(li);
@@ -145,6 +176,14 @@ function formatCode(code) {
 }
 
 function openLogoutDialog() {
+  const adminCount = currentMembers.filter((m) => m.role === "admin").length;
+  const soleAdminWithOthers = currentIsAdmin && adminCount <= 1 && currentMembers.length > 1;
+  const subtitle = logoutBackdrop.querySelector(".page-subtitle");
+  if (subtitle) {
+    subtitle.textContent = soleAdminWithOthers
+      ? "تنبيه: أنت المدير الوحيد للبيت حالياً — يُفضّل ترقية فرد آخر لمدير قبل تسجيل الخروج:"
+      : "عند تسجيل الخروج ستفقد الجلسة على هذا المتصفح. للعودة لاحقاً، اطلب من مدير البيت إزالة عضويتك القديمة ثم ادخل بكود البيت:";
+  }
   logoutInviteCodeEl.textContent = formatCode(currentInviteCode) || "----";
   logoutBackdrop.hidden = false;
   logoutCancelBtn.focus();

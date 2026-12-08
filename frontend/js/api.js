@@ -97,6 +97,14 @@ export async function removeMember(memberId) {
   });
 }
 
+export async function changeMemberRole(memberId, role) {
+  const res = await apiRequest(`/households/members/${encodeURIComponent(memberId)}/role`, {
+    method: "PATCH",
+    body: JSON.stringify({ role }),
+  });
+  return res.data;
+}
+
 export async function listItems(etag = null) {
   const headers = {};
   if (etag) {

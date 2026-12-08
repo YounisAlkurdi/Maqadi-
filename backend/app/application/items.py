@@ -4,10 +4,11 @@ import uuid
 from dataclasses import dataclass, replace
 from datetime import timedelta
 
-from app.domain.entities import Item
+from app.domain.entities import Item, Member
 from app.domain.enums import Category, ItemSource, ItemStatus, Urgency
-from app.domain.errors import DuplicateItemError, NotFoundError, ValidationError
+from app.domain.errors import DuplicateItemError, ForbiddenError, NotFoundError, ValidationError
 from app.domain.normalize import normalize_ar
+from app.domain.permissions import Action, can
 from app.domain.ports import Clock, EventBus, ItemRepo
 
 _UNSET = object()
@@ -167,6 +168,7 @@ class UpdateItem:
         self,
         *,
         household_id: str,
+        actor: Member,
         item_id: str,
         name: str | object = _UNSET,
         quantity_text: str | None | object = _UNSET,
@@ -177,6 +179,8 @@ class UpdateItem:
         item = await self._item_repo.get_by_id(household_id, item_id)
         if item is None:
             raise NotFoundError("Item not found")
+        if not can(actor, Action.EDIT_ITEM, item):
+            raise ForbiddenError("هاد الإجراء لمدير البيت أو صاحب الطلب فقط")
 
         new_name = item.name
         new_normalized = item.name_normalized
@@ -254,15 +258,27 @@ class SetStatus:
         *,
         household_id: str,
         item_id: str,
-        member_id: str,
+        actor: Member,
         status: ItemStatus,
     ) -> Item:
         item = await self._item_repo.get_by_id(household_id, item_id)
         if item is None:
             raise NotFoundError("Item not found")
 
+        if status == ItemStatus.BOUGHT:
+            action = Action.MARK_BOUGHT
+        elif status == ItemStatus.CANCELLED:
+            action = Action.CANCEL_ITEM
+        elif item.status == ItemStatus.BOUGHT and status == ItemStatus.OPEN:
+            action = Action.UNDO_BOUGHT
+        else:
+            action = Action.CANCEL_ITEM
+
+        if not can(actor, action, item):
+            raise ForbiddenError("هاد الإجراء لمدير البيت أو صاحب الطلب فقط")
+
         now = self._clock.now()
-        transitioned = item.transition_to(status, actor_member_id=member_id, now=now)
+        transitioned = item.transition_to(status, actor_member_id=actor.id, now=now)
 
         if transitioned.status == ItemStatus.OPEN:
             conflict = await self._item_repo.find_open_by_normalized_name(
@@ -284,7 +300,7 @@ class SetStatus:
                     "item_id": saved.id,
                     "item_name": saved.name,
                     "status": saved.status.value,
-                    "actor_member_id": member_id,
+                    "actor_member_id": actor.id,
                 },
             )
 
@@ -314,7 +330,9 @@ class ArchiveBought:
         self._clock = clock
         self._event_bus = event_bus
 
-    async def execute(self, *, household_id: str, older_than_hours: int = 0) -> int:
+    async def execute(self, *, household_id: str, actor: Member, older_than_hours: int = 0) -> int:
+        if not can(actor, Action.CLEAR_BOUGHT):
+            raise ForbiddenError("هاد الإجراء لمدير البيت فقط")
         if older_than_hours < 0:
             raise ValidationError("older_than_hours must be non-negative")
         now = self._clock.now()

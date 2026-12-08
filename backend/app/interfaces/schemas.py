@@ -83,6 +83,10 @@ class RotateInviteResponse(BaseModel):
     invite_code: str
 
 
+class ChangeRoleRequest(BaseModel):
+    role: MemberRole
+
+
 class MeResponse(BaseModel):
     member: MemberOut
     household: HouseholdOut

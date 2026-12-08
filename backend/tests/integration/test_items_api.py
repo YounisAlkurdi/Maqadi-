@@ -250,3 +250,98 @@ def test_suggestions_limit_param(client: TestClient) -> None:
     res = client.get("/api/v1/items/suggestions?limit=5", headers=_auth(hh["token"]))
     assert res.status_code == 200
     assert len(res.json()) <= 5
+
+
+def test_f17_item_permissions_403_for_non_admin_members(client: TestClient) -> None:
+    """Non-admin members cannot edit/cancel others' items, undo others' buys, or clear bought."""
+    hh = client.post(
+        "/api/v1/households",
+        json={
+            "household_name": "بيت الصلاحيات",
+            "display_name": "المدير",
+            "color": MEMBER_COLORS[0],
+        },
+    ).json()
+    m1 = client.post(
+        "/api/v1/households/join",
+        json={"invite_code": hh["invite_code"], "display_name": "سارة", "color": MEMBER_COLORS[1]},
+    ).json()
+    m2 = client.post(
+        "/api/v1/households/join",
+        json={"invite_code": hh["invite_code"], "display_name": "عمر", "color": MEMBER_COLORS[2]},
+    ).json()
+
+    admin_hdr = _auth(hh["member_token"])
+    m1_hdr = _auth(m1["member_token"])
+    m2_hdr = _auth(m2["member_token"])
+
+    # m1 creates an item
+    item = client.post("/api/v1/items", json={"name": "تفاح"}, headers=m1_hdr).json()
+
+    # m2 cannot edit m1's item -> 403
+    res_edit_other = client.patch(
+        f"/api/v1/items/{item['id']}",
+        json={"quantity_text": "كيلو"},
+        headers=m2_hdr,
+    )
+    assert res_edit_other.status_code == 403
+
+    # m2 cannot cancel m1's item -> 403
+    res_cancel_other = client.post(
+        f"/api/v1/items/{item['id']}/status",
+        json={"status": "cancelled"},
+        headers=m2_hdr,
+    )
+    assert res_cancel_other.status_code == 403
+
+    # m1 can edit own open item -> 200
+    assert (
+        client.patch(
+            f"/api/v1/items/{item['id']}",
+            json={"quantity_text": "2 كيلو"},
+            headers=m1_hdr,
+        ).status_code
+        == 200
+    )
+
+    # m2 marks m1's item as bought -> 200
+    assert (
+        client.post(
+            f"/api/v1/items/{item['id']}/status",
+            json={"status": "bought"},
+            headers=m2_hdr,
+        ).status_code
+        == 200
+    )
+
+    # m1 cannot undo m2's buy -> 403
+    assert (
+        client.post(
+            f"/api/v1/items/{item['id']}/status",
+            json={"status": "open"},
+            headers=m1_hdr,
+        ).status_code
+        == 403
+    )
+
+    # m1 cannot clear bought -> 403
+    assert client.post("/api/v1/items/clear-bought", headers=m1_hdr).status_code == 403
+
+    # Admin can undo m2's buy -> 200, re-buy, and clear bought -> 200
+    assert (
+        client.post(
+            f"/api/v1/items/{item['id']}/status",
+            json={"status": "open"},
+            headers=admin_hdr,
+        ).status_code
+        == 200
+    )
+    assert (
+        client.post(
+            f"/api/v1/items/{item['id']}/status",
+            json={"status": "bought"},
+            headers=admin_hdr,
+        ).status_code
+        == 200
+    )
+    assert client.post("/api/v1/items/clear-bought", headers=admin_hdr).status_code == 200

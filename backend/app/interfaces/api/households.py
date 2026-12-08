@@ -4,6 +4,7 @@ from fastapi import APIRouter, Request, status
 
 from app.interfaces.api.deps import AuthDep, ContainerDep
 from app.interfaces.schemas import (
+    ChangeRoleRequest,
     CreateHouseholdRequest,
     CreateHouseholdResponse,
     HouseholdOut,
@@ -100,6 +101,23 @@ async def remove_member(
     )
 
 
+@router.patch("/households/members/{member_id}/role", response_model=MemberOut)
+async def change_member_role(
+    member_id: str,
+    body: ChangeRoleRequest,
+    auth: AuthDep,
+    container: ContainerDep,
+) -> MemberOut:
+    member, household = auth
+    updated = await container.change_member_role.execute(
+        household_id=household.id,
+        actor=member,
+        target_member_id=member_id,
+        role=body.role,
+    )
+    return MemberOut.from_domain(updated)
+
+
 @router.delete("/me", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_my_account(
     auth: AuthDep,
@@ -109,5 +127,5 @@ async def delete_my_account(
     member, household = auth
     await container.delete_self.execute(
         household_id=household.id,
-        member_id=member.id,
+        actor=member,
     )

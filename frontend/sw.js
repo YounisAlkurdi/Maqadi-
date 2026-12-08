@@ -1,4 +1,4 @@
-const CACHE_NAME = "maqadi-v9";
+const CACHE_NAME = "maqadi-v10";
 const SHELL_ASSETS = [
   "/",
   "/index.html",

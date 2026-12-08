@@ -1,5 +1,7 @@
 """Unit tests for items use cases, sorting, ETag, and duplicate handling."""
 
+from datetime import UTC, datetime
+
 import pytest
 
 from app.application.items import (
@@ -9,7 +11,8 @@ from app.application.items import (
     SetStatus,
     UpdateItem,
 )
-from app.domain.enums import Category, ItemStatus, Urgency
+from app.domain.entities import Member
+from app.domain.enums import Category, ItemStatus, MemberRole, Urgency
 from app.domain.errors import (
     DuplicateItemError,
     InvalidTransitionError,
@@ -61,6 +64,16 @@ async def test_list_items_sorting_and_etag() -> None:
     status_uc = SetStatus(repo, clock)
     list_uc = ListItems(repo)
 
+    m2 = Member(
+        id="m-2",
+        household_id="hh-1",
+        display_name="سارة",
+        color="#7A4A7D",
+        token_hash="h2",
+        created_at=datetime(2026, 11, 27, 12, 0, tzinfo=UTC),
+        role=MemberRole.MEMBER,
+    )
+
     i_normal_1 = await add_uc.execute(
         household_id="hh-1", member_id="m-1", name="خبز", urgency=Urgency.NORMAL
     )
@@ -74,7 +87,7 @@ async def test_list_items_sorting_and_etag() -> None:
     )
     clock.advance(minutes=1)
     await status_uc.execute(
-        household_id="hh-1", item_id=i_bought.id, member_id="m-2", status=ItemStatus.BOUGHT
+        household_id="hh-1", item_id=i_bought.id, actor=m2, status=ItemStatus.BOUGHT
     )
 
     res = await list_uc.execute(household_id="hh-1")
@@ -87,11 +100,21 @@ async def test_update_item_and_cross_household_not_found() -> None:
     clock = FakeClock()
     add_uc = AddItem(repo, clock)
     update_uc = UpdateItem(repo, clock)
+    m1 = Member(
+        id="m-1",
+        household_id="hh-1",
+        display_name="أبو أحمد",
+        color="#2A7F85",
+        token_hash="h1",
+        created_at=datetime(2026, 11, 27, 12, 0, tzinfo=UTC),
+        role=MemberRole.MEMBER,
+    )
 
     item = await add_uc.execute(household_id="hh-1", member_id="m-1", name="لبن")
     clock.advance(minutes=2)
     updated = await update_uc.execute(
         household_id="hh-1",
+        actor=m1,
         item_id=item.id,
         quantity_text="علبتين",
         urgency=Urgency.URGENT,
@@ -101,7 +124,7 @@ async def test_update_item_and_cross_household_not_found() -> None:
     assert updated.updated_at > item.updated_at
 
     with pytest.raises(NotFoundError):
-        await update_uc.execute(household_id="hh-2", item_id=item.id, name="حليب")
+        await update_uc.execute(household_id="hh-2", actor=m1, item_id=item.id, name="حليب")
 
 
 async def test_set_status_and_archive_bought() -> None:
@@ -111,20 +134,38 @@ async def test_set_status_and_archive_bought() -> None:
     status_uc = SetStatus(repo, clock)
     archive_uc = ArchiveBought(repo, clock)
     list_uc = ListItems(repo)
+    admin = Member(
+        id="m-1",
+        household_id="hh-1",
+        display_name="أبو أحمد",
+        color="#2A7F85",
+        token_hash="h1",
+        created_at=datetime(2026, 11, 27, 12, 0, tzinfo=UTC),
+        role=MemberRole.ADMIN,
+    )
+    m2 = Member(
+        id="m-2",
+        household_id="hh-1",
+        display_name="سارة",
+        color="#7A4A7D",
+        token_hash="h2",
+        created_at=datetime(2026, 11, 27, 12, 0, tzinfo=UTC),
+        role=MemberRole.MEMBER,
+    )
 
     item = await add_uc.execute(household_id="hh-1", member_id="m-1", name="شاي")
     bought = await status_uc.execute(
-        household_id="hh-1", item_id=item.id, member_id="m-2", status=ItemStatus.BOUGHT
+        household_id="hh-1", item_id=item.id, actor=m2, status=ItemStatus.BOUGHT
     )
     assert bought.bought_by_member_id == "m-2"
     assert bought.bought_at is not None
 
     with pytest.raises(InvalidTransitionError):
         await status_uc.execute(
-            household_id="hh-1", item_id=item.id, member_id="m-2", status=ItemStatus.CANCELLED
+            household_id="hh-1", item_id=item.id, actor=admin, status=ItemStatus.CANCELLED
         )
 
-    archived_count = await archive_uc.execute(household_id="hh-1", older_than_hours=0)
+    archived_count = await archive_uc.execute(household_id="hh-1", actor=admin, older_than_hours=0)
     assert archived_count == 1
 
     res = await list_uc.execute(household_id="hh-1")

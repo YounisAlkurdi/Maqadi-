@@ -86,7 +86,7 @@ async def update_item(
     auth: AuthDep,
     container: ContainerDep,
 ) -> ItemOut:
-    _, household = auth
+    member, household = auth
     fields = body.model_fields_set
     kwargs: dict[str, object] = {}
     if "name" in fields and body.name is not None:
@@ -102,6 +102,7 @@ async def update_item(
 
     item = await container.update_item.execute(
         household_id=household.id,
+        actor=member,
         item_id=item_id,
         **kwargs,
     )
@@ -119,7 +120,7 @@ async def set_item_status(
     item = await container.set_status.execute(
         household_id=household.id,
         item_id=item_id,
-        member_id=member.id,
+        actor=member,
         status=body.status,
     )
     return ItemOut.from_domain(item)
@@ -131,10 +132,11 @@ async def clear_bought(
     container: ContainerDep,
     body: ClearBoughtRequest | None = None,
 ) -> ClearBoughtResponse:
-    _, household = auth
+    member, household = auth
     older_than_hours = body.older_than_hours if body is not None else 0
     count = await container.archive_bought.execute(
         household_id=household.id,
+        actor=member,
         older_than_hours=older_than_hours,
     )
     return ClearBoughtResponse(archived_count=count)
