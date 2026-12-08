@@ -165,11 +165,6 @@ form.addEventListener("submit", async (event) => {
     }
 
     setToken(res.member_token);
-    if (res.recovery_key) {
-      showRecoveryKeyStep(res.recovery_key);
-      return;
-    }
-
     window.location.replace("list.html");
   } catch (err) {
     if (err.status === 404) {

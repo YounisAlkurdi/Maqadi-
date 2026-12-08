@@ -19,6 +19,7 @@ const inviteCodeEl = document.getElementById("invite-code-value");
 const copyInviteBtn = document.getElementById("copy-invite-btn");
 const rotateInviteBtn = document.getElementById("rotate-invite-btn");
 const membersListEl = document.getElementById("members-list");
+const emergencyRecoveryBtn = document.getElementById("emergency-recovery-btn");
 const logoutBtn = document.getElementById("logout-btn");
 const deleteAccountBtn = document.getElementById("delete-account-btn");
 const deleteAccountBackdrop = document.getElementById("delete-account-backdrop");
@@ -38,9 +39,6 @@ const logoutRecoverySection = document.getElementById("logout-recovery-section")
 const logoutRecoveryCodeEl = document.getElementById("logout-recovery-code");
 const logoutCopyRecoveryBtn = document.getElementById("logout-copy-recovery");
 const logoutRecoveryAck = document.getElementById("logout-recovery-ack");
-const logoutInviteBox = document.getElementById("logout-invite-box");
-const logoutInviteCodeEl = document.getElementById("logout-invite-code");
-const logoutCopyCodeBtn = document.getElementById("logout-copy-code");
 const logoutCloseBtn = document.getElementById("logout-dialog-close");
 const logoutCancelBtn = document.getElementById("logout-dialog-cancel");
 const logoutConfirmBtn = document.getElementById("logout-dialog-confirm");
@@ -177,17 +175,44 @@ rotateInviteBtn.addEventListener("click", async () => {
   }
 });
 
-function formatCode(code) {
-  if (!code || code.length !== 8) return code || "";
-  return `${code.slice(0, 4)}-${code.slice(4)}`;
-}
-
 let currentRecoveryKey = "";
 let recoveryKeyCopied = false;
 
 function updateLogoutConfirmState() {
   logoutConfirmBtn.disabled = !(recoveryKeyCopied && logoutRecoveryAck.checked);
 }
+
+function setRecoveryCodeStatus(text, isKey = false) {
+  logoutRecoveryCodeEl.textContent = text;
+  if (isKey) {
+    logoutRecoveryCodeEl.className = "invite-code-display";
+    logoutRecoveryCodeEl.setAttribute("dir", "ltr");
+  } else {
+    logoutRecoveryCodeEl.className = "page-subtitle";
+    logoutRecoveryCodeEl.setAttribute("dir", "rtl");
+  }
+}
+
+emergencyRecoveryBtn.addEventListener("click", async () => {
+  emergencyRecoveryBtn.disabled = true;
+  emergencyRecoveryBtn.textContent = "جاري التوليد…";
+  try {
+    const res = await rotateRecoveryKey();
+    const key = res.recovery_key || "";
+    if (!key) throw new Error("empty");
+    try {
+      await navigator.clipboard.writeText(key);
+      notify(`تم نسخ مفتاح الاسترداد للطوارئ: ${key}`);
+    } catch {
+      notify(`احفظ مفتاح الاسترداد للطوارئ: ${key}`);
+    }
+  } catch (err) {
+    notify(err.message || "تعذر توليد مفتاح الاسترداد");
+  } finally {
+    emergencyRecoveryBtn.disabled = false;
+    emergencyRecoveryBtn.textContent = "نسخ مفتاح الاسترداد للطوارئ";
+  }
+});
 
 async function openLogoutDialog() {
   const adminCount = currentMembers.filter((m) => m.role === "admin").length;
@@ -196,13 +221,11 @@ async function openLogoutDialog() {
   currentRecoveryKey = "";
   recoveryKeyCopied = false;
   logoutRecoveryAck.checked = false;
-  logoutInviteCodeEl.textContent = formatCode(currentInviteCode) || "----";
 
   if (soleAdminWithOthers) {
     logoutMessageEl.textContent =
       "لا يمكنك تسجيل الخروج وأنت المدير الوحيد للبيت مع وجود أعضاء. رقِّ فرداً آخر لمدير البيت أولاً.";
     logoutRecoverySection.hidden = true;
-    logoutInviteBox.hidden = true;
     logoutConfirmBtn.hidden = true;
     logoutBackdrop.hidden = false;
     logoutCancelBtn.focus();
@@ -212,10 +235,9 @@ async function openLogoutDialog() {
   logoutMessageEl.textContent =
     "للعودة لحسابك لاحقاً من أي جهاز، انسخ مفتاح الاسترداد وأكّد حفظه قبل الخروج:";
   logoutRecoverySection.hidden = false;
-  logoutInviteBox.hidden = false;
   logoutConfirmBtn.hidden = false;
   logoutConfirmBtn.disabled = true;
-  logoutRecoveryCodeEl.textContent = "جاري التوليد…";
+  setRecoveryCodeStatus("جاري التوليد…", false);
   logoutCopyRecoveryBtn.disabled = true;
   logoutBackdrop.hidden = false;
   logoutCancelBtn.focus();
@@ -223,10 +245,14 @@ async function openLogoutDialog() {
   try {
     const res = await rotateRecoveryKey();
     currentRecoveryKey = res.recovery_key || "";
-    logoutRecoveryCodeEl.textContent = currentRecoveryKey || "تعذر التوليد";
-    logoutCopyRecoveryBtn.disabled = !currentRecoveryKey;
+    if (currentRecoveryKey) {
+      setRecoveryCodeStatus(currentRecoveryKey, true);
+      logoutCopyRecoveryBtn.disabled = false;
+    } else {
+      setRecoveryCodeStatus("تعذر توليد المفتاح", false);
+    }
   } catch {
-    logoutRecoveryCodeEl.textContent = "تعذر توليد المفتاح";
+    setRecoveryCodeStatus("تعذر توليد المفتاح", false);
   }
 }
 
@@ -253,15 +279,6 @@ logoutCloseBtn.addEventListener("click", closeLogoutDialog);
 logoutCancelBtn.addEventListener("click", closeLogoutDialog);
 logoutBackdrop.addEventListener("click", (e) => {
   if (e.target === logoutBackdrop) closeLogoutDialog();
-});
-logoutCopyCodeBtn.addEventListener("click", async () => {
-  if (!currentInviteCode) return;
-  try {
-    await navigator.clipboard.writeText(currentInviteCode);
-    notify("تم نسخ كود البيت");
-  } catch {
-    notify("انسخ الكود يدوياً: " + currentInviteCode);
-  }
 });
 logoutConfirmBtn.addEventListener("click", () => {
   clearToken();

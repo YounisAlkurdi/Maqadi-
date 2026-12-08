@@ -59,7 +59,8 @@
 
         <section class="card household-card">
           <h2 class="section-title">الحساب</h2>
-          <div>
+          <div class="invite-code-actions">
+            <button type="button" id="emergency-recovery-btn" class="btn btn-secondary">نسخ مفتاح الاسترداد للطوارئ</button>
             <button type="button" id="logout-btn" class="btn btn-text btn-danger-text">تسجيل الخروج</button>
           </div>
           <div style="margin-block-start: var(--space-4);">
@@ -100,17 +101,13 @@
       <p id="logout-dialog-message" class="page-subtitle">للعودة لحسابك لاحقاً من أي جهاز، انسخ مفتاح الاسترداد واحفظه في مكان آمن:</p>
       <div id="logout-recovery-section">
         <div class="invite-code-box">
-          <code id="logout-recovery-code" class="invite-code-display" dir="ltr">جاري التوليد…</code>
+          <span id="logout-recovery-code">جاري التوليد…</span>
           <button type="button" id="logout-copy-recovery" class="btn btn-secondary">نسخ المفتاح</button>
         </div>
         <label style="display:flex;align-items:center;gap:var(--space-2);margin-block-start:var(--space-3);cursor:pointer;">
           <input type="checkbox" id="logout-recovery-ack">
           <span>أؤكد أنني نسخت مفتاح الاسترداد وحفظته في مكان آمن</span>
         </label>
-      </div>
-      <div id="logout-invite-box" class="invite-code-box" style="margin-block-start: var(--space-3);">
-        <span id="logout-invite-code" class="invite-code-display" dir="ltr">----</span>
-        <button type="button" id="logout-copy-code" class="btn btn-secondary">نسخ كود البيت</button>
       </div>
       <div class="dialog-actions">
         <span></span>
