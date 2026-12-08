@@ -35,10 +35,6 @@ const colorPicker = document.getElementById("color-picker");
 const submitBtn = document.getElementById("submit-btn");
 const errorBox = document.getElementById("auth-error");
 const form = document.getElementById("auth-form");
-const recoveryDoneCard = document.getElementById("recovery-done-card");
-const recoveryDoneKeyEl = document.getElementById("recovery-done-key");
-const recoveryDoneCopyBtn = document.getElementById("recovery-done-copy");
-const recoveryDoneContinueBtn = document.getElementById("recovery-done-continue");
 
 function renderColors() {
   colorPicker.replaceChildren();
@@ -95,28 +91,6 @@ function showError(message) {
   errorBox.hidden = false;
 }
 
-function showRecoveryKeyStep(recoveryKey) {
-  form.hidden = true;
-  recoveryDoneKeyEl.textContent = recoveryKey;
-  recoveryDoneCard.hidden = false;
-  recoveryDoneCopyBtn.focus();
-}
-
-recoveryDoneCopyBtn.addEventListener("click", async () => {
-  const key = recoveryDoneKeyEl.textContent.trim();
-  if (!key) return;
-  try {
-    await navigator.clipboard.writeText(key);
-    recoveryDoneCopyBtn.textContent = "تم النسخ ✓";
-  } catch {
-    recoveryDoneCopyBtn.textContent = "انسخ يدوياً";
-  }
-});
-
-recoveryDoneContinueBtn.addEventListener("click", () => {
-  window.location.replace("list.html");
-});
-
 tabCreate.addEventListener("click", () => setMode("create"));
 tabJoin.addEventListener("click", () => setMode("join"));
 toggleRecoverBtn.addEventListener("click", () => {
@@ -137,10 +111,6 @@ form.addEventListener("submit", async (event) => {
       }
       const res = await recoverSession(key);
       setToken(res.member_token);
-      if (res.recovery_key) {
-        showRecoveryKeyStep(res.recovery_key);
-        return;
-      }
       window.location.replace("list.html");
       return;
     }

@@ -19,7 +19,6 @@ const inviteCodeEl = document.getElementById("invite-code-value");
 const copyInviteBtn = document.getElementById("copy-invite-btn");
 const rotateInviteBtn = document.getElementById("rotate-invite-btn");
 const membersListEl = document.getElementById("members-list");
-const emergencyRecoveryBtn = document.getElementById("emergency-recovery-btn");
 const logoutBtn = document.getElementById("logout-btn");
 const deleteAccountBtn = document.getElementById("delete-account-btn");
 const deleteAccountBackdrop = document.getElementById("delete-account-backdrop");
@@ -192,27 +191,6 @@ function setRecoveryCodeStatus(text, isKey = false) {
     logoutRecoveryCodeEl.setAttribute("dir", "rtl");
   }
 }
-
-emergencyRecoveryBtn.addEventListener("click", async () => {
-  emergencyRecoveryBtn.disabled = true;
-  emergencyRecoveryBtn.textContent = "جاري التوليد…";
-  try {
-    const res = await rotateRecoveryKey();
-    const key = res.recovery_key || "";
-    if (!key) throw new Error("empty");
-    try {
-      await navigator.clipboard.writeText(key);
-      notify(`تم نسخ مفتاح الاسترداد للطوارئ: ${key}`);
-    } catch {
-      notify(`احفظ مفتاح الاسترداد للطوارئ: ${key}`);
-    }
-  } catch (err) {
-    notify(err.message || "تعذر توليد مفتاح الاسترداد");
-  } finally {
-    emergencyRecoveryBtn.disabled = false;
-    emergencyRecoveryBtn.textContent = "نسخ مفتاح الاسترداد للطوارئ";
-  }
-});
 
 async function openLogoutDialog() {
   const adminCount = currentMembers.filter((m) => m.role === "admin").length;
