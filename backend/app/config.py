@@ -14,6 +14,7 @@ class Settings(BaseSettings):
 
     app_env: str = "dev"
     database_url: str = "sqlite+aiosqlite:///./maqadi.db"
+    migration_backup_confirmed: bool = False
     llm_provider: str = "none"
     llm_api_key: str = ""
     llm_model: str = ""

@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 from app.domain.entities import Household, Member
 from app.domain.enums import MEMBER_COLORS, MemberRole
-from app.domain.errors import ForbiddenError, NotFoundError, ValidationError
+from app.domain.errors import ConflictError, ForbiddenError, NotFoundError, ValidationError
 from app.domain.normalize import normalize_ar
 from app.domain.ports import Clock, EventBus, HouseholdRepo, MemberRepo, RateLimiter
 
@@ -190,15 +190,9 @@ class JoinHousehold:
 
         raw_token = generate_token()
         if existing_member is not None:
-            rejoined_member = await self._member_repo.update_token_and_color(
-                existing_member.id,
-                hash_token(raw_token),
-                clean_color,
-            )
-            return JoinHouseholdResult(
-                household=household,
-                member=rejoined_member,
-                member_token=raw_token,
+            raise ConflictError(
+                "هذا الاسم مستخدم في البيت مسبقاً. اختر اسماً آخر أو اطلب من مدير البيت إزالتك",
+                code="member_name_exists",
             )
 
         now = self._clock.now()

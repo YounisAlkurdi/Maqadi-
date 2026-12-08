@@ -68,22 +68,6 @@ function showError(message) {
   errorBox.hidden = false;
 }
 
-async function saveToPasswordManager(displayName, inviteCode) {
-  if (!window.PasswordCredential || !navigator.credentials?.store || !inviteCode) {
-    return;
-  }
-  try {
-    const cred = new window.PasswordCredential({
-      id: displayName,
-      name: displayName,
-      password: inviteCode,
-    });
-    await navigator.credentials.store(cred);
-  } catch {
-    // Best-effort browser credential storage
-  }
-}
-
 tabCreate.addEventListener("click", () => setMode("create"));
 tabJoin.addEventListener("click", () => setMode("join"));
 
@@ -111,7 +95,6 @@ form.addEventListener("submit", async (event) => {
         color: selectedColor,
       });
       setToken(res.member_token);
-      await saveToPasswordManager(displayName, res.invite_code);
     } else {
       const inviteCode = codeInput.value.trim();
       if (!inviteCode) {
@@ -124,7 +107,6 @@ form.addEventListener("submit", async (event) => {
         color: selectedColor,
       });
       setToken(res.member_token);
-      await saveToPasswordManager(displayName, inviteCode);
     }
 
     window.location.replace("list.html");

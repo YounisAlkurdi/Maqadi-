@@ -32,10 +32,11 @@ from app.application.push import (
 )
 from app.config import Settings
 from app.infrastructure.clock import SystemClock
-from app.infrastructure.db import create_db_engine, create_session_factory, init_db
+from app.infrastructure.db import create_db_engine, create_session_factory
 from app.infrastructure.extractors.chain import ChainExtractor
 from app.infrastructure.extractors.llm import LLMItemExtractor
 from app.infrastructure.extractors.rules import RuleBasedExtractor
+from app.infrastructure.migrations import run_migrations
 from app.infrastructure.push import WebPushNotifier
 from app.infrastructure.rate_limit import InMemoryRateLimiter
 from app.infrastructure.repos import (
@@ -145,7 +146,12 @@ def create_lifespan(settings: Settings):
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         container, engine = build_container(settings)
-        await init_db(engine)
+        await run_migrations(
+            engine,
+            database_url=settings.database_url,
+            app_env=settings.app_env,
+            backup_confirmed=settings.migration_backup_confirmed,
+        )
         app.state.container = container
         app.state.db_engine = engine
         try:
