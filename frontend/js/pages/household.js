@@ -174,7 +174,8 @@ rotateInviteBtn.addEventListener("click", async () => {
   }
 });
 
-let currentRecoveryKey = "";
+const RECOVERY_CACHE_KEY = "maqadi_pending_recovery_key";
+let currentRecoveryKey = sessionStorage.getItem(RECOVERY_CACHE_KEY) || "";
 let recoveryKeyCopied = false;
 
 function updateLogoutConfirmState() {
@@ -196,7 +197,6 @@ async function openLogoutDialog() {
   const adminCount = currentMembers.filter((m) => m.role === "admin").length;
   const soleAdminWithOthers = currentIsAdmin && adminCount <= 1 && currentMembers.length > 1;
 
-  currentRecoveryKey = "";
   recoveryKeyCopied = false;
   logoutRecoveryAck.checked = false;
 
@@ -215,21 +215,35 @@ async function openLogoutDialog() {
   logoutRecoverySection.hidden = false;
   logoutConfirmBtn.hidden = false;
   logoutConfirmBtn.disabled = true;
-  setRecoveryCodeStatus("جاري التوليد…", false);
-  logoutCopyRecoveryBtn.disabled = true;
   logoutBackdrop.hidden = false;
   logoutCancelBtn.focus();
+
+  if (currentRecoveryKey) {
+    setRecoveryCodeStatus(currentRecoveryKey, true);
+    logoutCopyRecoveryBtn.disabled = false;
+    return;
+  }
+
+  setRecoveryCodeStatus("جاري التوليد…", false);
+  logoutCopyRecoveryBtn.disabled = true;
 
   try {
     const res = await rotateRecoveryKey();
     currentRecoveryKey = res.recovery_key || "";
     if (currentRecoveryKey) {
+      sessionStorage.setItem(RECOVERY_CACHE_KEY, currentRecoveryKey);
       setRecoveryCodeStatus(currentRecoveryKey, true);
       logoutCopyRecoveryBtn.disabled = false;
     } else {
       setRecoveryCodeStatus("تعذر توليد المفتاح", false);
     }
-  } catch {
+  } catch (err) {
+    if (err && err.status === 401) {
+      sessionStorage.removeItem(RECOVERY_CACHE_KEY);
+      clearToken();
+      window.location.replace("index.html");
+      return;
+    }
     setRecoveryCodeStatus("تعذر توليد المفتاح", false);
   }
 }
@@ -259,6 +273,7 @@ logoutBackdrop.addEventListener("click", (e) => {
   if (e.target === logoutBackdrop) closeLogoutDialog();
 });
 logoutConfirmBtn.addEventListener("click", () => {
+  sessionStorage.removeItem(RECOVERY_CACHE_KEY);
   clearToken();
   window.location.href = "index.html";
 });
