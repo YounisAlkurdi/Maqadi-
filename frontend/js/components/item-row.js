@@ -83,39 +83,29 @@ export function renderItemRow(item, membersById, { onToggle, onEdit, currentMemb
 
   const timingEl = document.createElement("div");
   timingEl.className = "item-timing";
+  if (requester) {
+    const dot = document.createElement("span");
+    dot.className = "member-dot";
+    dot.style.backgroundColor = requester.color;
+    dot.setAttribute("aria-hidden", "true");
+    timingEl.appendChild(dot);
+  }
   const reqName = requester ? requester.display_name : "—";
   const reqWhen = formatWhen(item.created_at);
-  let timingText = `طلبه ${reqName} · ${reqWhen}`;
+  let timingText = ` طلبه ${reqName} · ${reqWhen}`;
   if (isBought) {
     const buyName = buyer ? buyer.display_name : "—";
     const buyWhen = formatWhen(item.bought_at);
     const dur = formatDuration(item.created_at, item.bought_at);
     timingText = dur
-      ? `اشتراه ${buyName} · ${buyWhen} · ${dur}`
-      : `اشتراه ${buyName} · ${buyWhen}`;
+      ? ` اشتراه ${buyName} · ${buyWhen} · ${dur}`
+      : ` اشتراه ${buyName} · ${buyWhen}`;
   }
-  timingEl.textContent = timingText;
+  timingEl.appendChild(document.createTextNode(timingText));
   main.appendChild(timingEl);
 
   const meta = document.createElement("div");
   meta.className = "item-meta";
-
-  if (requester) {
-    const memberWrap = document.createElement("span");
-    memberWrap.className = "item-member";
-
-    const dot = document.createElement("span");
-    dot.className = "member-dot";
-    dot.style.backgroundColor = requester.color;
-    dot.setAttribute("aria-hidden", "true");
-
-    const memberName = document.createElement("span");
-    memberName.textContent = requester.display_name;
-
-    memberWrap.appendChild(dot);
-    memberWrap.appendChild(memberName);
-    meta.appendChild(memberWrap);
-  }
 
   if (onEdit && canEditItem(currentMember, item)) {
     const editBtn = document.createElement("button");
