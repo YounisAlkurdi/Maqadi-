@@ -17,9 +17,11 @@ if (getToken()) {
 let mode = "join"; // "join" | "create" | "recover"
 let selectedColor = MEMBER_COLORS[0];
 
+const authTabs = document.getElementById("auth-tabs");
 const tabCreate = document.getElementById("tab-create");
 const tabJoin = document.getElementById("tab-join");
-const tabRecover = document.getElementById("tab-recover");
+const toggleRecoverBtn = document.getElementById("toggle-recover-btn");
+const authHint = document.getElementById("auth-hint");
 const householdField = document.getElementById("field-household-name");
 const householdInput = document.getElementById("input-household-name");
 const codeField = document.getElementById("field-invite-code");
@@ -64,9 +66,9 @@ function setMode(nextMode) {
   const isCreate = mode === "create";
   const isJoin = mode === "join";
   const isRecover = mode === "recover";
+  authTabs.hidden = isRecover;
   tabCreate.setAttribute("aria-selected", String(isCreate));
   tabJoin.setAttribute("aria-selected", String(isJoin));
-  tabRecover.setAttribute("aria-selected", String(isRecover));
   householdField.hidden = !isCreate;
   householdInput.required = isCreate;
   codeField.hidden = !isJoin;
@@ -77,6 +79,14 @@ function setMode(nextMode) {
   nameInput.required = !isRecover;
   colorField.hidden = isRecover;
   submitBtn.textContent = isCreate ? "أنشئ البيت" : isRecover ? "استرد الحساب" : "ادخل";
+  authHint.textContent = isCreate
+    ? "سيتم إنشاء رمز دعوة لتشاركه مع عائلتك."
+    : isRecover
+      ? "أدخل مفتاح الاسترداد الخاص بك لاستعادة حسابك."
+      : "انضم لبيت عائلتك باستخدام رمز الدعوة.";
+  toggleRecoverBtn.textContent = isRecover
+    ? "العودة لتسجيل الدخول"
+    : "فقدت دخولك؟ استرد حسابك بمفتاح الاسترداد";
   errorBox.hidden = true;
 }
 
@@ -109,7 +119,9 @@ recoveryDoneContinueBtn.addEventListener("click", () => {
 
 tabCreate.addEventListener("click", () => setMode("create"));
 tabJoin.addEventListener("click", () => setMode("join"));
-tabRecover.addEventListener("click", () => setMode("recover"));
+toggleRecoverBtn.addEventListener("click", () => {
+  setMode(mode === "recover" ? "join" : "recover");
+});
 
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
