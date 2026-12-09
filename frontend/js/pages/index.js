@@ -111,6 +111,9 @@ form.addEventListener("submit", async (event) => {
       }
       const res = await recoverSession(key);
       setToken(res.member_token);
+      if (res.recovery_key) {
+        localStorage.setItem("maqadi_recovery_key", res.recovery_key);
+      }
       window.location.replace("list.html");
       return;
     }
@@ -147,6 +150,9 @@ form.addEventListener("submit", async (event) => {
     }
 
     setToken(res.member_token);
+    if (res.recovery_key) {
+      localStorage.setItem("maqadi_recovery_key", res.recovery_key);
+    }
     window.location.replace("list.html");
   } catch (err) {
     if (err.status === 404) {

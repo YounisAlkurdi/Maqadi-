@@ -178,8 +178,8 @@ rotateInviteBtn.addEventListener("click", async () => {
   }
 });
 
-const RECOVERY_CACHE_KEY = "maqadi_pending_recovery_key";
-let currentRecoveryKey = sessionStorage.getItem(RECOVERY_CACHE_KEY) || "";
+const RECOVERY_CACHE_KEY = "maqadi_recovery_key";
+let currentRecoveryKey = localStorage.getItem(RECOVERY_CACHE_KEY) || "";
 let recoveryKeyCopied = false;
 
 function updateLogoutConfirmState() {
@@ -213,7 +213,7 @@ async function generateAndStoreRecoveryKey() {
     const res = await rotateRecoveryKey();
     currentRecoveryKey = res.recovery_key || "";
     if (currentRecoveryKey) {
-      sessionStorage.setItem(RECOVERY_CACHE_KEY, currentRecoveryKey);
+      localStorage.setItem(RECOVERY_CACHE_KEY, currentRecoveryKey);
       setRecoveryCodeStatus(currentRecoveryKey, true);
       logoutCopyRecoveryBtn.disabled = false;
       if (copyRecoveryBtn) copyRecoveryBtn.disabled = false;
@@ -222,7 +222,7 @@ async function generateAndStoreRecoveryKey() {
     }
   } catch (err) {
     if (err && err.status === 401) {
-      sessionStorage.removeItem(RECOVERY_CACHE_KEY);
+      localStorage.removeItem(RECOVERY_CACHE_KEY);
       clearToken();
       window.location.replace("index.html");
       return;
@@ -315,7 +315,7 @@ logoutBackdrop.addEventListener("click", (e) => {
   if (e.target === logoutBackdrop) closeLogoutDialog();
 });
 logoutConfirmBtn.addEventListener("click", () => {
-  sessionStorage.removeItem(RECOVERY_CACHE_KEY);
+  localStorage.removeItem(RECOVERY_CACHE_KEY);
   clearToken();
   window.location.href = "index.html";
 });
