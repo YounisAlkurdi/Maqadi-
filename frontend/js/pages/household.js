@@ -18,6 +18,9 @@ const errorEl = document.getElementById("household-error");
 const inviteCodeEl = document.getElementById("invite-code-value");
 const copyInviteBtn = document.getElementById("copy-invite-btn");
 const rotateInviteBtn = document.getElementById("rotate-invite-btn");
+const recoveryKeyValueEl = document.getElementById("recovery-key-value");
+const copyRecoveryBtn = document.getElementById("copy-recovery-btn");
+const regenRecoveryBtn = document.getElementById("regen-recovery-btn");
 const membersListEl = document.getElementById("members-list");
 const logoutBtn = document.getElementById("logout-btn");
 const deleteAccountBtn = document.getElementById("delete-account-btn");
@@ -184,13 +187,16 @@ function updateLogoutConfirmState() {
 }
 
 function setRecoveryCodeStatus(text, isKey = false) {
-  logoutRecoveryCodeEl.textContent = text;
-  if (isKey) {
-    logoutRecoveryCodeEl.className = "invite-code-display";
-    logoutRecoveryCodeEl.setAttribute("dir", "ltr");
-  } else {
-    logoutRecoveryCodeEl.className = "page-subtitle";
-    logoutRecoveryCodeEl.setAttribute("dir", "rtl");
+  for (const el of [logoutRecoveryCodeEl, recoveryKeyValueEl]) {
+    if (!el) continue;
+    el.textContent = text;
+    if (isKey) {
+      el.className = "invite-code-text";
+      el.setAttribute("dir", "ltr");
+    } else {
+      el.className = "page-subtitle";
+      el.setAttribute("dir", "rtl");
+    }
   }
 }
 
@@ -198,6 +204,8 @@ async function generateAndStoreRecoveryKey() {
   setRecoveryCodeStatus("جاري التوليد…", false);
   logoutCopyRecoveryBtn.disabled = true;
   logoutRegenRecoveryBtn.disabled = true;
+  if (copyRecoveryBtn) copyRecoveryBtn.disabled = true;
+  if (regenRecoveryBtn) regenRecoveryBtn.disabled = true;
   recoveryKeyCopied = false;
   updateLogoutConfirmState();
 
@@ -208,6 +216,7 @@ async function generateAndStoreRecoveryKey() {
       sessionStorage.setItem(RECOVERY_CACHE_KEY, currentRecoveryKey);
       setRecoveryCodeStatus(currentRecoveryKey, true);
       logoutCopyRecoveryBtn.disabled = false;
+      if (copyRecoveryBtn) copyRecoveryBtn.disabled = false;
     } else {
       setRecoveryCodeStatus("تعذر توليد المفتاح", false);
     }
@@ -221,6 +230,7 @@ async function generateAndStoreRecoveryKey() {
     setRecoveryCodeStatus("تعذر توليد المفتاح", false);
   } finally {
     logoutRegenRecoveryBtn.disabled = false;
+    if (regenRecoveryBtn) regenRecoveryBtn.disabled = false;
   }
 }
 
@@ -259,8 +269,11 @@ async function openLogoutDialog() {
 }
 
 logoutRegenRecoveryBtn.addEventListener("click", generateAndStoreRecoveryKey);
+if (regenRecoveryBtn) {
+  regenRecoveryBtn.addEventListener("click", generateAndStoreRecoveryKey);
+}
 
-logoutCopyRecoveryBtn.addEventListener("click", async () => {
+async function copyCurrentRecoveryKey() {
   if (!currentRecoveryKey) return;
   try {
     await navigator.clipboard.writeText(currentRecoveryKey);
@@ -270,7 +283,24 @@ logoutCopyRecoveryBtn.addEventListener("click", async () => {
   }
   recoveryKeyCopied = true;
   updateLogoutConfirmState();
-});
+}
+
+logoutCopyRecoveryBtn.addEventListener("click", copyCurrentRecoveryKey);
+if (copyRecoveryBtn) {
+  copyRecoveryBtn.addEventListener("click", copyCurrentRecoveryKey);
+}
+
+if (currentRecoveryKey) {
+  setRecoveryCodeStatus(currentRecoveryKey, true);
+  if (copyRecoveryBtn) copyRecoveryBtn.disabled = false;
+} else {
+  if (recoveryKeyValueEl) {
+    recoveryKeyValueEl.textContent = "اضغط «توليد مفتاح جديد» لإصدار مفتاح";
+    recoveryKeyValueEl.className = "page-subtitle";
+    recoveryKeyValueEl.setAttribute("dir", "rtl");
+  }
+  if (copyRecoveryBtn) copyRecoveryBtn.disabled = true;
+}
 
 logoutRecoveryAck.addEventListener("change", updateLogoutConfirmState);
 
