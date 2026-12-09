@@ -1,6 +1,6 @@
-import { assignItem, listItems, setItemStatus, unassignItem } from "../api.js";
+import { assignItem, listItems, setItemStatus, unassignItem } from "../api.js?v=27";
 import { CATEGORY_META, CATEGORY_ORDER } from "../components/categories.js";
-import { renderCategoryGroup } from "../components/category-group.js";
+import { renderCategoryGroup } from "../components/category-group.js?v=27";
 import { showToast } from "../components/toast.js";
 import { requireAuth } from "../guard.js";
 import { initShell } from "../shell.js";

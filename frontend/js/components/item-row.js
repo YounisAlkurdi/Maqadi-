@@ -1,4 +1,4 @@
-import { formatDuration, formatWhen, isOldItem } from "./time.js";
+import { formatDuration, formatWhen, isOldItem } from "./time.js?v=27";
 
 function canEditItem(currentMember, item) {
   if (!currentMember) return true;
