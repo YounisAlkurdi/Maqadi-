@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from app.domain.entities import Household, Item, Member
-from app.domain.enums import ItemStatus
+from app.domain.enums import ItemStatus, MemberRole
 from app.domain.errors import DuplicateItemError, NotFoundError
 
 
@@ -55,17 +55,28 @@ class FakeHouseholdRepo:
 class FakeMemberRepo:
     def __init__(self) -> None:
         self._by_id: dict[str, Member] = {}
+        self._tokens_by_member: dict[str, set[str]] = {}
 
     async def create(self, member: Member) -> Member:
         self._by_id[member.id] = member
+        self._tokens_by_member.setdefault(member.id, set()).add(member.token_hash)
         return member
 
     async def get_by_id(self, member_id: str) -> Member | None:
         return self._by_id.get(member_id)
 
     async def get_by_token_hash(self, token_hash: str) -> Member | None:
+        for member_id, hashes in self._tokens_by_member.items():
+            if token_hash in hashes and member_id in self._by_id:
+                return self._by_id[member_id]
         for member in self._by_id.values():
             if member.token_hash == token_hash:
+                return member
+        return None
+
+    async def get_by_recovery_key_hash(self, recovery_key_hash: str) -> Member | None:
+        for member in self._by_id.values():
+            if member.recovery_key_hash == recovery_key_hash:
                 return member
         return None
 
@@ -88,11 +99,51 @@ class FakeMemberRepo:
         self._by_id[member_id] = updated
         return updated
 
+    async def update_recovery_key_hash(
+        self, household_id: str, member_id: str, recovery_key_hash: str
+    ) -> Member | None:
+        member = self._by_id.get(member_id)
+        if member is None or member.household_id != household_id:
+            return None
+        updated = replace(member, recovery_key_hash=recovery_key_hash)
+        self._by_id[member_id] = updated
+        return updated
+
+    async def recover_member_session(
+        self, member_id: str, new_token_hash: str, new_recovery_key_hash: str
+    ) -> Member:
+        existing = self._by_id.get(member_id)
+        if existing is None:
+            raise NotFoundError("Member not found")
+        self._tokens_by_member.setdefault(member_id, set()).add(new_token_hash)
+        updated = replace(
+            existing,
+            recovery_key_hash=new_recovery_key_hash,
+        )
+        self._by_id[member_id] = updated
+        return updated
+
+    async def update_role(
+        self,
+        household_id: str,
+        member_id: str,
+        role: MemberRole,
+        *,
+        event: object = None,
+    ) -> Member | None:
+        member = self._by_id.get(member_id)
+        if member is None or member.household_id != household_id:
+            return None
+        updated = replace(member, role=role)
+        self._by_id[member_id] = updated
+        return updated
+
     async def delete(self, household_id: str, member_id: str) -> bool:
         member = self._by_id.get(member_id)
         if member is None or member.household_id != household_id:
             return False
         del self._by_id[member_id]
+        self._tokens_by_member.pop(member_id, None)
         return True
 
 
@@ -100,7 +151,7 @@ class FakeItemRepo:
     def __init__(self) -> None:
         self._by_id: dict[str, Item] = {}
 
-    async def create(self, item: Item) -> Item:
+    async def create(self, item: Item, *, event: object = None) -> Item:
         if item.status == ItemStatus.OPEN and item.archived_at is None:
             existing = await self.find_open_by_normalized_name(
                 item.household_id, item.name_normalized
@@ -110,9 +161,13 @@ class FakeItemRepo:
         self._by_id[item.id] = item
         return item
 
-    async def get_by_id(self, household_id: str, item_id: str) -> Item | None:
+    async def get_by_id(
+        self, household_id: str, item_id: str, *, include_deleted: bool = False
+    ) -> Item | None:
         item = self._by_id.get(item_id)
         if item is None or item.household_id != household_id:
+            return None
+        if not include_deleted and item.deleted_at is not None:
             return None
         return item
 
@@ -125,6 +180,7 @@ class FakeItemRepo:
                 and item.name_normalized == name_normalized
                 and item.status == ItemStatus.OPEN
                 and item.archived_at is None
+                and item.deleted_at is None
             ):
                 return item
         return None
@@ -136,14 +192,18 @@ class FakeItemRepo:
         status: ItemStatus | None = None,
         include_archived: bool = False,
     ) -> list[Item]:
-        results = [i for i in self._by_id.values() if i.household_id == household_id]
+        results = [
+            i
+            for i in self._by_id.values()
+            if i.household_id == household_id and i.deleted_at is None
+        ]
         if status is not None:
             results = [i for i in results if i.status == status]
         if not include_archived:
             results = [i for i in results if i.archived_at is None]
         return results
 
-    async def update(self, item: Item) -> Item:
+    async def update(self, item: Item, *, event: object = None) -> Item:
         existing = await self.get_by_id(item.household_id, item.id)
         if existing is None:
             raise NotFoundError("Item not found")

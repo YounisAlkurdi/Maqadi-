@@ -18,7 +18,7 @@
   <link rel="stylesheet" href="css/tokens.css">
   <link rel="stylesheet" href="css/base.css">
   <link rel="stylesheet" href="css/components.css">
-  <link rel="stylesheet" href="css/pages.css">
+  <link rel="stylesheet" href="css/pages.css?v=27">
 </head>
 <body>
   <div class="app-shell">
@@ -30,7 +30,10 @@
             <h1 class="page-title">وضع السوق</h1>
             <p id="shop-subtitle" class="page-subtitle">جاري التحميل…</p>
           </div>
-          <a href="list.html" class="btn btn-secondary">العودة للقائمة</a>
+          <div class="page-header-actions">
+            <button type="button" id="shop-mine-only" class="toggle-chip" aria-pressed="false">أغراضي فقط</button>
+            <a href="list.html" class="btn btn-secondary">العودة للقائمة</a>
+          </div>
         </header>
 
         <section id="shop-progress-card" class="card shop-progress-card" hidden>
@@ -50,6 +53,6 @@
     <nav id="app-tabbar" class="bottom-tab-bar" aria-label="التنقل السفلي"></nav>
   </div>
   <div id="toast-root"></div>
-  <script type="module" src="js/pages/shop.js"></script>
+  <script type="module" src="js/pages/shop.js?v=27"></script>
 </body>
 </html>

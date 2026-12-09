@@ -32,6 +32,7 @@ async def preview_paste(
             PreviewItemOut(
                 name=i.name,
                 quantity_text=i.quantity_text,
+                note=i.note,
                 category=i.category,
                 urgency=i.urgency,
                 requested_by=i.requested_by,
@@ -57,10 +58,12 @@ async def confirm_paste(
         ConfirmItemInput(
             name=i.name,
             quantity_text=i.quantity_text,
+            note=i.note,
             category=i.category,
             urgency=i.urgency,
             requested_by=i.requested_by,
             merge_with_item_id=i.merge_with_item_id,
+            assigned_to_member_id=i.assigned_to_member_id,
         )
         for i in body.items
     ]

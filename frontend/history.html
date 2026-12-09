@@ -18,7 +18,7 @@
   <link rel="stylesheet" href="css/tokens.css">
   <link rel="stylesheet" href="css/base.css">
   <link rel="stylesheet" href="css/components.css">
-  <link rel="stylesheet" href="css/pages.css">
+  <link rel="stylesheet" href="css/pages.css?v=27">
 </head>
 <body>
   <div class="app-shell">
@@ -33,6 +33,12 @@
           <button type="button" id="clear-bought-btn" class="btn btn-secondary">أرشفة المشتراة</button>
         </header>
 
+        <div id="history-tabs" class="list-filters" role="tablist" aria-label="أقسام السجل" hidden>
+          <button type="button" class="filter-chip is-active" data-tab="bought" role="tab" aria-selected="true">سجل المشتريات</button>
+          <button type="button" class="filter-chip" data-tab="trash" role="tab" aria-selected="false">سلة المحذوفات</button>
+          <button type="button" class="filter-chip" data-tab="events" role="tab" aria-selected="false">سجل التغييرات</button>
+        </div>
+
         <div id="history-error" class="alert-error" role="alert" hidden></div>
         <div id="history-list" class="main-column"></div>
       </div>
@@ -40,6 +46,6 @@
     <nav id="app-tabbar" class="bottom-tab-bar" aria-label="التنقل السفلي"></nav>
   </div>
   <div id="toast-root"></div>
-  <script type="module" src="js/pages/history.js"></script>
+  <script type="module" src="js/pages/history.js?v=27"></script>
 </body>
 </html>

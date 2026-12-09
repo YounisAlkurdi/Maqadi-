@@ -71,3 +71,10 @@ class ValidationError(DomainError):
 
     def __init__(self, message: str, code: str = "validation_error") -> None:
         super().__init__(code=code, message=message)
+
+
+class ConflictError(DomainError):
+    """Resource conflict (e.g. duplicate member display name)."""
+
+    def __init__(self, message: str, code: str = "conflict") -> None:
+        super().__init__(code=code, message=message)

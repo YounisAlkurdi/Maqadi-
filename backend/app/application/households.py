@@ -4,11 +4,14 @@ import hashlib
 import secrets
 import uuid
 from dataclasses import dataclass
+from datetime import UTC, datetime
 
+from app.application.items import build_item_event
 from app.domain.entities import Household, Member
 from app.domain.enums import MEMBER_COLORS, MemberRole
-from app.domain.errors import ForbiddenError, NotFoundError, ValidationError
+from app.domain.errors import ConflictError, ForbiddenError, NotFoundError, ValidationError
 from app.domain.normalize import normalize_ar
+from app.domain.permissions import Action, can
 from app.domain.ports import Clock, EventBus, HouseholdRepo, MemberRepo, RateLimiter
 
 INVITE_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
@@ -28,6 +31,17 @@ def generate_token() -> str:
 def generate_invite_code() -> str:
     """Generate an 8-character unambiguous invite code."""
     return "".join(secrets.choice(INVITE_CODE_ALPHABET) for _ in range(INVITE_CODE_LENGTH))
+
+
+def generate_recovery_key() -> str:
+    """Generate a 12-character unambiguous one-time recovery key formatted as REC-XXXX-XXXX-XXXX."""
+    raw = "".join(secrets.choice(INVITE_CODE_ALPHABET) for _ in range(12))
+    return f"REC-{raw[:4]}-{raw[4:8]}-{raw[8:12]}"
+
+
+def normalize_recovery_key(key: str) -> str:
+    """Strip whitespace/hyphens and uppercase a recovery key for hashing."""
+    return key.replace("-", "").replace(" ", "").strip().upper()
 
 
 def normalize_invite_code(code: str) -> str:
@@ -61,6 +75,7 @@ class CreateHouseholdResult:
     member: Member
     member_token: str
     invite_code: str
+    recovery_key: str
 
 
 @dataclass(frozen=True)
@@ -68,6 +83,15 @@ class JoinHouseholdResult:
     household: Household
     member: Member
     member_token: str
+    recovery_key: str
+
+
+@dataclass(frozen=True)
+class RecoverSessionResult:
+    household: Household
+    member: Member
+    member_token: str
+    recovery_key: str
 
 
 @dataclass(frozen=True)
@@ -112,6 +136,7 @@ class CreateHousehold:
         created_hh = await self._household_repo.create(household)
 
         raw_token = generate_token()
+        raw_recovery_key = generate_recovery_key()
         member = Member(
             id=str(uuid.uuid4()),
             household_id=created_hh.id,
@@ -120,6 +145,7 @@ class CreateHousehold:
             token_hash=hash_token(raw_token),
             created_at=now,
             role=MemberRole.ADMIN,
+            recovery_key_hash=hash_token(normalize_recovery_key(raw_recovery_key)),
         )
         created_member = await self._member_repo.create(member)
         return CreateHouseholdResult(
@@ -127,6 +153,7 @@ class CreateHousehold:
             member=created_member,
             member_token=raw_token,
             invite_code=created_hh.invite_code,
+            recovery_key=raw_recovery_key,
         )
 
     async def _unique_invite_code(self) -> str:
@@ -190,18 +217,13 @@ class JoinHousehold:
 
         raw_token = generate_token()
         if existing_member is not None:
-            rejoined_member = await self._member_repo.update_token_and_color(
-                existing_member.id,
-                hash_token(raw_token),
-                clean_color,
-            )
-            return JoinHouseholdResult(
-                household=household,
-                member=rejoined_member,
-                member_token=raw_token,
+            raise ConflictError(
+                "هذا الاسم مستخدم في البيت مسبقاً. اختر اسماً آخر أو اطلب من مدير البيت إزالتك",
+                code="member_name_exists",
             )
 
         now = self._clock.now()
+        raw_recovery_key = generate_recovery_key()
         member = Member(
             id=str(uuid.uuid4()),
             household_id=household.id,
@@ -210,6 +232,7 @@ class JoinHousehold:
             token_hash=hash_token(raw_token),
             created_at=now,
             role=MemberRole.MEMBER,
+            recovery_key_hash=hash_token(normalize_recovery_key(raw_recovery_key)),
         )
         created_member = await self._member_repo.create(member)
 
@@ -224,6 +247,7 @@ class JoinHousehold:
             household=household,
             member=created_member,
             member_token=raw_token,
+            recovery_key=raw_recovery_key,
         )
 
 
@@ -234,8 +258,8 @@ class RotateInviteCode:
         self._household_repo = household_repo
 
     async def execute(self, *, household_id: str, actor: Member) -> str:
-        if actor.role != MemberRole.ADMIN:
-            raise ForbiddenError("فقط مدير البيت يمكنه تجديد رمز الدعوة")
+        if not can(actor, Action.MANAGE_HOUSEHOLD):
+            raise ForbiddenError("هاد الإجراء لمدير البيت فقط")
         for _ in range(10):
             candidate = generate_invite_code()
             if await self._household_repo.get_by_invite_code(candidate) is None:
@@ -262,16 +286,79 @@ class RemoveMember:
         self._member_repo = member_repo
 
     async def execute(self, *, household_id: str, actor: Member, target_member_id: str) -> None:
-        if actor.role != MemberRole.ADMIN:
-            raise ForbiddenError("فقط مدير البيت يمكنه إزالة الأعضاء")
+        if not can(actor, Action.MANAGE_HOUSEHOLD):
+            raise ForbiddenError("هاد الإجراء لمدير البيت فقط")
         if target_member_id == actor.id:
             raise ValidationError(
                 "لا يمكنك إزالة نفسك من العائلة",
                 code="cannot_remove_self",
             )
+        members = await self._member_repo.list_by_household(household_id)
+        target = next((m for m in members if m.id == target_member_id), None)
+        if target is None:
+            raise NotFoundError("Member not found")
+        if target.role == MemberRole.ADMIN:
+            admin_count = sum(1 for m in members if m.role == MemberRole.ADMIN)
+            if admin_count <= 1:
+                raise ValidationError(
+                    "لا يمكن إزالة آخر مدير في البيت",
+                    code="last_manager",
+                )
         deleted = await self._member_repo.delete(household_id, target_member_id)
         if not deleted:
             raise NotFoundError("Member not found")
+
+
+class ChangeMemberRole:
+    """Promote a member to admin or demote another admin to member."""
+
+    def __init__(self, member_repo: MemberRepo, clock: Clock | None = None) -> None:
+        self._member_repo = member_repo
+        self._clock = clock
+
+    async def execute(
+        self,
+        *,
+        household_id: str,
+        actor: Member,
+        target_member_id: str,
+        role: MemberRole,
+    ) -> Member:
+        if not can(actor, Action.MANAGE_HOUSEHOLD):
+            raise ForbiddenError("هاد الإجراء لمدير البيت فقط")
+        members = await self._member_repo.list_by_household(household_id)
+        target = next((m for m in members if m.id == target_member_id), None)
+        if target is None:
+            raise NotFoundError("Member not found")
+
+        if target.role == MemberRole.ADMIN and role == MemberRole.MEMBER:
+            admin_count = sum(1 for m in members if m.role == MemberRole.ADMIN)
+            if admin_count <= 1:
+                raise ValidationError(
+                    "لا يمكن إزالة صلاحية آخر مدير في البيت",
+                    code="last_manager",
+                )
+
+        now = self._clock.now() if self._clock is not None else datetime.now(UTC)
+        event = build_item_event(
+            household_id=household_id,
+            item_id=None,
+            actor_member_id=actor.id,
+            event_type="member.role_changed",
+            payload={
+                "target_member_id": target.id,
+                "target_name": target.display_name,
+                "old": target.role.value,
+                "new": role.value,
+            },
+            created_at=now,
+        )
+        updated = await self._member_repo.update_role(
+            household_id, target_member_id, role, event=event
+        )
+        if updated is None:
+            raise NotFoundError("Member not found")
+        return updated
 
 
 class DeleteSelf:
@@ -280,7 +367,81 @@ class DeleteSelf:
     def __init__(self, member_repo: MemberRepo) -> None:
         self._member_repo = member_repo
 
-    async def execute(self, *, household_id: str, member_id: str) -> None:
-        deleted = await self._member_repo.delete(household_id, member_id)
+    async def execute(self, *, household_id: str, actor: Member) -> None:
+        members = await self._member_repo.list_by_household(household_id)
+        if len(members) > 1 and actor.role == MemberRole.ADMIN:
+            admin_count = sum(1 for m in members if m.role == MemberRole.ADMIN)
+            if admin_count <= 1:
+                raise ValidationError(
+                    "لا يمكن لآخر مدير بيت حذف حسابه قبل ترقية مدير آخر",
+                    code="last_manager",
+                )
+        deleted = await self._member_repo.delete(household_id, actor.id)
         if not deleted:
             raise NotFoundError("Member not found")
+
+
+class RotateRecoveryKey:
+    """Issue a fresh one-time recovery key for the authenticated member."""
+
+    def __init__(self, member_repo: MemberRepo) -> None:
+        self._member_repo = member_repo
+
+    async def execute(self, *, household_id: str, actor: Member) -> str:
+        raw_key = generate_recovery_key()
+        updated = await self._member_repo.update_recovery_key_hash(
+            household_id,
+            actor.id,
+            hash_token(normalize_recovery_key(raw_key)),
+        )
+        if updated is None:
+            raise NotFoundError("Member not found")
+        return raw_key
+
+
+class RecoverSession:
+    """Recover a member session using a one-time recovery key (rotates token & key)."""
+
+    def __init__(
+        self,
+        household_repo: HouseholdRepo,
+        member_repo: MemberRepo,
+        rate_limiter: RateLimiter,
+    ) -> None:
+        self._household_repo = household_repo
+        self._member_repo = member_repo
+        self._rate_limiter = rate_limiter
+
+    async def execute(self, *, recovery_key: str, client_ip: str) -> RecoverSessionResult:
+        normalized = normalize_recovery_key(recovery_key)
+        if not normalized:
+            raise ValidationError("مفتاح الاسترداد مطلوب")
+
+        ip_key = f"recover:ip:{client_ip}"
+        await self._rate_limiter.check(ip_key)
+
+        member = await self._member_repo.get_by_recovery_key_hash(hash_token(normalized))
+        if member is None:
+            await self._rate_limiter.record_failure(ip_key)
+            raise NotFoundError("مفتاح الاسترداد غير صحيح", code="invalid_recovery_key")
+
+        household = await self._household_repo.get_by_id(member.household_id)
+        if household is None:
+            await self._rate_limiter.record_failure(ip_key)
+            raise NotFoundError("Household not found")
+
+        await self._rate_limiter.reset(ip_key)
+
+        new_token = generate_token()
+        new_recovery_key = generate_recovery_key()
+        updated = await self._member_repo.recover_member_session(
+            member.id,
+            hash_token(new_token),
+            hash_token(normalize_recovery_key(new_recovery_key)),
+        )
+        return RecoverSessionResult(
+            household=household,
+            member=updated,
+            member_token=new_token,
+            recovery_key=new_recovery_key,
+        )

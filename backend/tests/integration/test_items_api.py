@@ -250,3 +250,210 @@ def test_suggestions_limit_param(client: TestClient) -> None:
     res = client.get("/api/v1/items/suggestions?limit=5", headers=_auth(hh["token"]))
     assert res.status_code == 200
     assert len(res.json()) <= 5
+
+
+def test_f17_item_permissions_403_for_non_admin_members(client: TestClient) -> None:
+    """Non-admin members cannot edit/cancel others' items, undo others' buys, or clear bought."""
+    hh = client.post(
+        "/api/v1/households",
+        json={
+            "household_name": "بيت الصلاحيات",
+            "display_name": "المدير",
+            "color": MEMBER_COLORS[0],
+        },
+    ).json()
+    m1 = client.post(
+        "/api/v1/households/join",
+        json={"invite_code": hh["invite_code"], "display_name": "سارة", "color": MEMBER_COLORS[1]},
+    ).json()
+    m2 = client.post(
+        "/api/v1/households/join",
+        json={"invite_code": hh["invite_code"], "display_name": "عمر", "color": MEMBER_COLORS[2]},
+    ).json()
+
+    admin_hdr = _auth(hh["member_token"])
+    m1_hdr = _auth(m1["member_token"])
+    m2_hdr = _auth(m2["member_token"])
+
+    # m1 creates an item
+    item = client.post("/api/v1/items", json={"name": "تفاح"}, headers=m1_hdr).json()
+
+    # m2 cannot edit m1's item -> 403
+    res_edit_other = client.patch(
+        f"/api/v1/items/{item['id']}",
+        json={"quantity_text": "كيلو"},
+        headers=m2_hdr,
+    )
+    assert res_edit_other.status_code == 403
+
+    # m2 cannot cancel m1's item -> 403
+    res_cancel_other = client.post(
+        f"/api/v1/items/{item['id']}/status",
+        json={"status": "cancelled"},
+        headers=m2_hdr,
+    )
+    assert res_cancel_other.status_code == 403
+
+    # m1 can edit own open item -> 200
+    assert (
+        client.patch(
+            f"/api/v1/items/{item['id']}",
+            json={"quantity_text": "2 كيلو"},
+            headers=m1_hdr,
+        ).status_code
+        == 200
+    )
+
+    # m2 marks m1's item as bought -> 200
+    assert (
+        client.post(
+            f"/api/v1/items/{item['id']}/status",
+            json={"status": "bought"},
+            headers=m2_hdr,
+        ).status_code
+        == 200
+    )
+
+    # m1 cannot undo m2's buy -> 403
+    assert (
+        client.post(
+            f"/api/v1/items/{item['id']}/status",
+            json={"status": "open"},
+            headers=m1_hdr,
+        ).status_code
+        == 403
+    )
+
+    # m1 cannot clear bought -> 403
+    assert client.post("/api/v1/items/clear-bought", headers=m1_hdr).status_code == 403
+
+    # Admin can undo m2's buy -> 200, re-buy, and clear bought -> 200
+    assert (
+        client.post(
+            f"/api/v1/items/{item['id']}/status",
+            json={"status": "open"},
+            headers=admin_hdr,
+        ).status_code
+        == 200
+    )
+    assert (
+        client.post(
+            f"/api/v1/items/{item['id']}/status",
+            json={"status": "bought"},
+            headers=admin_hdr,
+        ).status_code
+        == 200
+    )
+    assert client.post("/api/v1/items/clear-bought", headers=admin_hdr).status_code == 200
+
+
+def test_f18_item_note_validation_422(client: TestClient) -> None:
+    """Creating or updating an item with note > 200 chars returns 422."""
+    hh = _create_household(client, "بيت الملاحظات", "أبو أحمد")
+    hdr = _auth(hh["token"])
+
+    too_long = client.post(
+        "/api/v1/items",
+        json={"name": "لبن", "note": "س" * 201},
+        headers=hdr,
+    )
+    assert too_long.status_code == 422
+    assert too_long.json()["error"]["code"] == "note_too_long"
+
+    created = client.post(
+        "/api/v1/items",
+        json={"name": "لبن", "note": "  المراعي كامل الدسم  "},
+        headers=hdr,
+    )
+    assert created.status_code == 201
+    item = created.json()
+    assert item["note"] == "المراعي كامل الدسم"
+
+    bad_patch = client.patch(
+        f"/api/v1/items/{item['id']}",
+        json={"note": "ص" * 201},
+        headers=hdr,
+    )
+    assert bad_patch.status_code == 422
+
+    ok_patch = client.patch(
+        f"/api/v1/items/{item['id']}",
+        json={"note": "قليل الدسم"},
+        headers=hdr,
+    )
+    assert ok_patch.status_code == 200
+    assert ok_patch.json()["note"] == "قليل الدسم"
+
+
+def test_f19_sort_oldest_newest_and_undo_clears_bought(client: TestClient) -> None:
+    """Sort modes oldest/newest work and undoing bought clears server bought_at/bought_by."""
+    hh = _create_household(client, "بيت التوقيت", "أبو أحمد")
+    hdr = _auth(hh["token"])
+
+    i1 = client.post("/api/v1/items", json={"name": "أول", "urgency": "normal"}, headers=hdr).json()
+    i2 = client.post(
+        "/api/v1/items", json={"name": "ثاني", "urgency": "urgent"}, headers=hdr
+    ).json()
+
+    oldest = client.get("/api/v1/items?sort=oldest", headers=hdr).json()["items"]
+    newest = client.get("/api/v1/items?sort=newest", headers=hdr).json()["items"]
+    assert [i["id"] for i in oldest] == [i1["id"], i2["id"]]
+    assert [i["id"] for i in newest] == [i2["id"], i1["id"]]
+
+    bought = client.post(
+        f"/api/v1/items/{i1['id']}/status",
+        json={"status": "bought"},
+        headers=hdr,
+    ).json()
+    assert bought["bought_at"] is not None
+    assert bought["bought_by_member_id"] == hh["member_id"]
+
+    undone = client.post(
+        f"/api/v1/items/{i1['id']}/status",
+        json={"status": "open"},
+        headers=hdr,
+    ).json()
+    assert undone["bought_at"] is None
+    assert undone["bought_by_member_id"] is None
+
+
+def test_f19_paste_requested_by_vs_added_by_permissions(client: TestClient) -> None:
+    """Permissions use added_by while display uses requested_by."""
+    hh = client.post(
+        "/api/v1/households",
+        json={"household_name": "بيت الأوقات", "display_name": "المدير", "color": MEMBER_COLORS[0]},
+    ).json()
+    sara = client.post(
+        "/api/v1/households/join",
+        json={"invite_code": hh["invite_code"], "display_name": "سارة", "color": MEMBER_COLORS[1]},
+    ).json()
+    mom = client.post(
+        "/api/v1/households/join",
+        json={"invite_code": hh["invite_code"], "display_name": "أمي", "color": MEMBER_COLORS[2]},
+    ).json()
+
+    sara_hdr = _auth(sara["member_token"])
+    mom_hdr = _auth(mom["member_token"])
+
+    confirmed = client.post(
+        "/api/v1/paste/confirm",
+        headers=sara_hdr,
+        json={"items": [{"name": "لبن", "requested_by": "أمي", "category": "dairy_eggs"}]},
+    ).json()
+    item = confirmed["items"][0]
+    assert item["requested_by_member_id"] == mom["member"]["id"]
+    assert item["added_by_member_id"] == sara["member"]["id"]
+
+    # Added_by (sara) can edit; requested_by-only (mom) cannot -> 403
+    assert (
+        client.patch(
+            f"/api/v1/items/{item['id']}", json={"note": "طازج"}, headers=sara_hdr
+        ).status_code
+        == 200
+    )
+    assert (
+        client.patch(
+            f"/api/v1/items/{item['id']}", json={"note": "تعديل"}, headers=mom_hdr
+        ).status_code
+        == 403
+    )

@@ -11,6 +11,8 @@ services:
         value: production
       - key: DATABASE_URL
         sync: false          # تحطه يدوياً في Render Dashboard من Supabase
+      - key: MIGRATION_BACKUP_CONFIRMED
+        value: "false"       # غيّره إلى true بعد أخذ نسخة احتياطية من Supabase قبل الترحيلات الجديدة
       - key: TOKEN_PEPPER
         generateValue: true  # Render يولّده تلقائياً
       - key: LLM_PROVIDER

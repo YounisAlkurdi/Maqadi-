@@ -12,7 +12,13 @@ from app.application.households import (
     hash_token,
 )
 from app.domain.enums import MEMBER_COLORS, MemberRole
-from app.domain.errors import ForbiddenError, NotFoundError, RateLimitedError, ValidationError
+from app.domain.errors import (
+    ConflictError,
+    ForbiddenError,
+    NotFoundError,
+    RateLimitedError,
+    ValidationError,
+)
 from app.infrastructure.rate_limit import InMemoryRateLimiter
 from tests.unit.fakes import FakeClock, FakeEventBus, FakeHouseholdRepo, FakeMemberRepo
 
@@ -196,7 +202,7 @@ async def test_non_admin_cannot_rotate_invite_code_or_remove_member() -> None:
         )
 
 
-async def test_join_with_existing_display_name_rejoins_same_member() -> None:
+async def test_join_with_existing_display_name_is_rejected() -> None:
     hh_repo = FakeHouseholdRepo()
     mem_repo = FakeMemberRepo()
     clock = FakeClock()
@@ -209,17 +215,17 @@ async def test_join_with_existing_display_name_rejoins_same_member() -> None:
     )
     join_uc = JoinHousehold(hh_repo, mem_repo, limiter, clock)
 
-    rejoined = await join_uc.execute(
-        invite_code=created.invite_code,
-        display_name="امي",
-        color=MEMBER_COLORS[1],
-        client_ip="127.0.0.1",
-    )
-    assert rejoined.member.id == created.member.id
-    assert rejoined.member.color == MEMBER_COLORS[1]
-    assert rejoined.member_token != created.member_token
+    with pytest.raises(ConflictError) as exc_info:
+        await join_uc.execute(
+            invite_code=created.invite_code,
+            display_name="امي",
+            color=MEMBER_COLORS[1],
+            client_ip="127.0.0.1",
+        )
+    assert exc_info.value.code == "member_name_exists"
     members = await mem_repo.list_by_household(created.household.id)
     assert len(members) == 1
+    assert members[0].token_hash == created.member.token_hash
 
 
 async def test_remove_member_validates_self_and_cross_household() -> None:

@@ -14,6 +14,7 @@ from app.infrastructure.extractors.prompts import SYSTEM_PROMPT
 class _LLMItemSchema(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     quantity_text: str | None = None
+    note: str | None = None
     category: Category = Category.OTHER
     urgency: Urgency = Urgency.NORMAL
     requested_by: str | None = None
@@ -60,6 +61,7 @@ class LLMItemExtractor:
                         ExtractedItem(
                             name=i.name.strip(),
                             quantity_text=i.quantity_text.strip() if i.quantity_text else None,
+                            note=i.note.strip() if i.note and i.note.strip() else None,
                             category=i.category,
                             urgency=i.urgency,
                             requested_by=i.requested_by

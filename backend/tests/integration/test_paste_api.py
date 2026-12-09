@@ -92,3 +92,35 @@ def test_paste_confirm_persists_items_and_household_isolation(client: TestClient
     list_b = client.get("/api/v1/items", headers={"Authorization": f"Bearer {token_b}"})
     assert list_b.status_code == 200
     assert len(list_b.json()["items"]) == 0
+
+
+def test_f18_paste_preview_rules_null_note_and_confirm_saves_note(client: TestClient) -> None:
+    """Rules preview never invents notes; edited note is validated and saved on confirm."""
+    token = _create_household(client, name="بيت اللصق", member="يونس")
+    hdr = {"Authorization": f"Bearer {token}"}
+
+    preview = client.post(
+        "/api/v1/paste/preview",
+        headers=hdr,
+        json={"text": "جيب لبن المراعي"},
+    )
+    assert preview.status_code == 200
+    p_data = preview.json()
+    assert p_data["engine"] == "rules"
+    assert len(p_data["items"]) == 1
+    assert p_data["items"][0]["note"] is None
+
+    too_long = client.post(
+        "/api/v1/paste/confirm",
+        headers=hdr,
+        json={"items": [{"name": "لبن", "note": "ن" * 201}]},
+    )
+    assert too_long.status_code == 422
+
+    confirmed = client.post(
+        "/api/v1/paste/confirm",
+        headers=hdr,
+        json={"items": [{"name": "لبن", "note": "المراعي كامل الدسم", "category": "dairy_eggs"}]},
+    )
+    assert confirmed.status_code == 200
+    assert confirmed.json()["items"][0]["note"] == "المراعي كامل الدسم"

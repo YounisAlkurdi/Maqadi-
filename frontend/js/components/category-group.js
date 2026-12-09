@@ -1,13 +1,15 @@
-import { renderItemRow } from "./item-row.js";
+import { renderItemRow } from "./item-row.js?v=27";
 
 export function renderCategoryGroup({
   title,
   items,
   membersById,
+  currentMember = null,
   collapsed = false,
   onToggleCollapse,
   onToggleItem,
   onEditItem,
+  onAssignItem = null,
 }) {
   const section = document.createElement("section");
   section.className = "card category-group";
@@ -47,7 +49,12 @@ export function renderCategoryGroup({
     ul.className = "item-list";
     for (const item of items) {
       ul.appendChild(
-        renderItemRow(item, membersById, { onToggle: onToggleItem, onEdit: onEditItem })
+        renderItemRow(item, membersById, {
+          onToggle: onToggleItem,
+          onEdit: onEditItem,
+          onAssign: onAssignItem,
+          currentMember,
+        })
       );
     }
     section.appendChild(ul);

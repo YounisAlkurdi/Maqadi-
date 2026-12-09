@@ -18,7 +18,7 @@
   <link rel="stylesheet" href="css/tokens.css">
   <link rel="stylesheet" href="css/base.css">
   <link rel="stylesheet" href="css/components.css">
-  <link rel="stylesheet" href="css/pages.css">
+  <link rel="stylesheet" href="css/pages.css?v=27">
 </head>
 <body>
   <div class="app-shell">
@@ -31,7 +31,14 @@
             <p id="list-subtitle" class="page-subtitle">جاري التحميل…</p>
           </div>
           <div class="page-header-actions">
+            <label for="list-sort" class="sr-only">ترتيب القائمة</label>
+            <select id="list-sort" class="input" style="width:auto;min-width:130px;">
+              <option value="default">المستعجل أولاً</option>
+              <option value="oldest">الأقدم أولاً</option>
+              <option value="newest">الأحدث أولاً</option>
+            </select>
             <button type="button" id="share-list-btn" class="btn btn-secondary">مشاركة</button>
+            <button type="button" id="recurring-open-btn" class="btn btn-secondary">متكررة</button>
             <button type="button" id="paste-open-btn" class="btn btn-secondary">لصق من الواتساب</button>
           </div>
         </header>
@@ -60,8 +67,12 @@
           <div id="quick-add-extras" class="quick-add-extras" hidden>
             <label for="quick-add-qty" class="sr-only">الكمية</label>
             <input id="quick-add-qty" class="input" type="text" maxlength="80" placeholder="الكمية (اختياري)">
+            <label for="quick-add-note" class="sr-only">ملاحظة</label>
+            <input id="quick-add-note" class="input" type="text" maxlength="200" placeholder="ملاحظة (اختياري)">
             <label for="quick-add-category" class="sr-only">التصنيف</label>
             <select id="quick-add-category" class="input"></select>
+            <label for="quick-add-assignee" class="sr-only">من يجيبه</label>
+            <select id="quick-add-assignee" class="input"></select>
             <button type="button" id="quick-add-urgent" class="toggle-chip" aria-pressed="false">مستعجل</button>
             <button type="button" id="quick-add-more" class="btn btn-secondary">أضف وكمّل</button>
           </div>
@@ -75,7 +86,23 @@
           </div>
         </form>
 
+        <div id="list-filters" class="list-filters" role="group" aria-label="تصفية القائمة">
+          <button type="button" class="filter-chip is-active" data-filter="all" aria-pressed="true">الكل</button>
+          <button type="button" class="filter-chip" data-filter="mine" aria-pressed="false">أغراضي</button>
+          <button type="button" class="filter-chip" data-filter="unassigned" aria-pressed="false">غير معيّنة</button>
+        </div>
+
         <div id="list-error" class="alert-error" role="alert" hidden></div>
+        <section id="recurring-due-banner" class="card recurring-due-card" hidden>
+          <div class="recurring-due-header">
+            <h2 class="recurring-due-title">أغراضك الأسبوعية، تضيفها؟</h2>
+            <button type="button" id="recurring-due-dismiss" class="btn btn-text" aria-label="إخفاء">✕</button>
+          </div>
+          <div id="recurring-due-list" class="recurring-due-list"></div>
+          <div class="dialog-actions-end">
+            <button type="button" id="recurring-due-confirm" class="btn btn-primary">أضف المحدد</button>
+          </div>
+        </section>
         <div id="list-content" class="main-column"></div>
       </div>
     </main>
@@ -105,12 +132,19 @@
         <label for="edit-category" class="field-label">التصنيف</label>
         <select id="edit-category" class="input"></select>
       </div>
+      <div class="field">
+        <label for="edit-assignee" class="field-label">من يجيبه</label>
+        <select id="edit-assignee" class="input"></select>
+      </div>
       <div>
         <button type="button" id="edit-urgent" class="toggle-chip" aria-pressed="false">مستعجل</button>
       </div>
       <div id="edit-error" class="alert-error" role="alert" hidden></div>
       <div class="dialog-actions">
-        <button type="button" id="edit-delete" class="btn btn-text btn-danger-text">احذف الغرض</button>
+        <div class="dialog-actions-end">
+          <button type="button" id="edit-delete" class="btn btn-text btn-danger-text">احذف الغرض</button>
+          <button type="button" id="edit-make-recurring" class="btn btn-text">اجعله متكرراً</button>
+        </div>
         <div class="dialog-actions-end">
           <button type="button" id="edit-cancel" class="btn btn-secondary">إلغاء</button>
           <button type="submit" class="btn btn-primary">احفظ</button>
@@ -147,7 +181,40 @@
     </div>
   </div>
 
+  <div id="recurring-dialog-backdrop" class="dialog-backdrop" hidden>
+    <div class="card dialog-card paste-dialog-card" role="dialog" aria-modal="true" aria-labelledby="recurring-dialog-title">
+      <div class="dialog-header">
+        <h2 id="recurring-dialog-title" class="dialog-title">الأغراض المتكررة</h2>
+        <button type="button" id="recurring-dialog-close" class="btn btn-text" aria-label="إغلاق">✕</button>
+      </div>
+      <form id="recurring-create-form" class="recurring-create-form" novalidate>
+        <input id="recurring-name" class="input" type="text" maxlength="120" placeholder="اسم الغرض (مثلاً: حليب)" required>
+        <input id="recurring-qty" class="input" type="text" maxlength="80" placeholder="الكمية (اختياري)">
+        <input id="recurring-note" class="input" type="text" maxlength="200" placeholder="ملاحظة (اختياري)">
+        <select id="recurring-category" class="input" aria-label="التصنيف"></select>
+        <select id="recurring-cadence" class="input" aria-label="التكرار">
+          <option value="weekly">أسبوعياً</option>
+          <option value="biweekly">كل أسبوعين</option>
+          <option value="monthly">شهرياً</option>
+        </select>
+        <select id="recurring-weekday" class="input" aria-label="اليوم">
+          <option value="0">الإثنين</option>
+          <option value="1">الثلاثاء</option>
+          <option value="2">الأربعاء</option>
+          <option value="3">الخميس</option>
+          <option value="4">الجمعة</option>
+          <option value="5">السبت</option>
+          <option value="6">الأحد</option>
+        </select>
+        <input id="recurring-monthday" class="input" type="number" min="1" max="31" value="1" aria-label="يوم الشهر" hidden>
+        <button type="submit" class="btn btn-primary">أضف متكرر</button>
+      </form>
+      <div id="recurring-error" class="alert-error" role="alert" hidden></div>
+      <div id="recurring-list" class="recurring-list"></div>
+    </div>
+  </div>
+
   <div id="toast-root"></div>
-  <script type="module" src="js/pages/list.js"></script>
+  <script type="module" src="js/pages/list.js?v=27"></script>
 </body>
 </html>

@@ -5,6 +5,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from app.domain.errors import (
+    ConflictError,
     DomainError,
     DuplicateItemError,
     ForbiddenError,
@@ -40,6 +41,8 @@ def register_exception_handlers(app: FastAPI) -> None:
         elif isinstance(exc, DuplicateItemError):
             status_code = 409
             existing_id = exc.existing_item_id
+        elif isinstance(exc, ConflictError):
+            status_code = 409
         elif isinstance(exc, (InvalidTransitionError, ValidationError)):
             status_code = 422
         elif isinstance(exc, RateLimitedError):

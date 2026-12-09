@@ -79,6 +79,21 @@ export async function joinHousehold(body) {
   return res.data;
 }
 
+export async function recoverSession(recoveryKey) {
+  const res = await apiRequest("/households/recover", {
+    method: "POST",
+    body: JSON.stringify({ recovery_key: recoveryKey }),
+  });
+  return res.data;
+}
+
+export async function rotateRecoveryKey() {
+  const res = await apiRequest("/me/recovery-key", {
+    method: "POST",
+  });
+  return res.data;
+}
+
 export async function getMe() {
   const res = await apiRequest("/me");
   return res.data;
@@ -97,12 +112,21 @@ export async function removeMember(memberId) {
   });
 }
 
-export async function listItems(etag = null) {
+export async function changeMemberRole(memberId, role) {
+  const res = await apiRequest(`/households/members/${encodeURIComponent(memberId)}/role`, {
+    method: "PATCH",
+    body: JSON.stringify({ role }),
+  });
+  return res.data;
+}
+
+export async function listItems(etag = null, sort = "default") {
   const headers = {};
   if (etag) {
     headers["If-None-Match"] = etag;
   }
-  return apiRequest("/items", { headers });
+  const query = sort && sort !== "default" ? `?sort=${encodeURIComponent(sort)}` : "";
+  return apiRequest(`/items${query}`, { headers });
 }
 
 export async function setItemStatus(itemId, status) {
@@ -126,6 +150,47 @@ export async function updateItem(itemId, body) {
     method: "PATCH",
     body: JSON.stringify(body),
   });
+  return res.data;
+}
+
+export async function assignItem(itemId, memberId) {
+  const res = await apiRequest(`/items/${encodeURIComponent(itemId)}/assign`, {
+    method: "POST",
+    body: JSON.stringify({ member_id: memberId }),
+  });
+  return res.data;
+}
+
+export async function unassignItem(itemId) {
+  const res = await apiRequest(`/items/${encodeURIComponent(itemId)}/assign`, {
+    method: "DELETE",
+  });
+  return res.data;
+}
+
+export async function deleteItem(itemId) {
+  const res = await apiRequest(`/items/${encodeURIComponent(itemId)}`, {
+    method: "DELETE",
+  });
+  return res.data;
+}
+
+export async function restoreItem(itemId) {
+  const res = await apiRequest(`/items/${encodeURIComponent(itemId)}/restore`, {
+    method: "POST",
+  });
+  return res.data;
+}
+
+export async function getTrash() {
+  const res = await apiRequest("/items/trash");
+  return res.data;
+}
+
+export async function getItemEvents(limit = 100, itemId = null) {
+  const params = new URLSearchParams({ limit: String(limit) });
+  if (itemId) params.set("item_id", itemId);
+  const res = await apiRequest(`/items/events?${params.toString()}`);
   return res.data;
 }
 
@@ -190,7 +255,48 @@ export async function deleteMe() {
   await apiRequest("/me", { method: "DELETE" });
 }
 
-export async function getSuggestions() {
-  const res = await apiRequest("/items/suggestions");
+export async function getSuggestions(q = null) {
+  const query = q !== null ? `?q=${encodeURIComponent(q)}` : "";
+  const res = await apiRequest(`/items/suggestions${query}`);
   return res.data ?? [];
+}
+
+export async function listRecurring() {
+  const res = await apiRequest("/recurring");
+  return res.data;
+}
+
+export async function createRecurring(body) {
+  const res = await apiRequest("/recurring", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+  return res.data;
+}
+
+export async function updateRecurring(templateId, body) {
+  const res = await apiRequest(`/recurring/${encodeURIComponent(templateId)}`, {
+    method: "PATCH",
+    body: JSON.stringify(body),
+  });
+  return res.data;
+}
+
+export async function deleteRecurring(templateId) {
+  await apiRequest(`/recurring/${encodeURIComponent(templateId)}`, {
+    method: "DELETE",
+  });
+}
+
+export async function getDueRecurring() {
+  const res = await apiRequest("/recurring/due");
+  return res.data;
+}
+
+export async function applyRecurring(templateIds) {
+  const res = await apiRequest("/recurring/apply", {
+    method: "POST",
+    body: JSON.stringify({ template_ids: templateIds }),
+  });
+  return res.data;
 }

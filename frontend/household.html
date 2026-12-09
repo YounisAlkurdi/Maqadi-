@@ -18,7 +18,7 @@
   <link rel="stylesheet" href="css/tokens.css">
   <link rel="stylesheet" href="css/base.css">
   <link rel="stylesheet" href="css/components.css">
-  <link rel="stylesheet" href="css/pages.css">
+  <link rel="stylesheet" href="css/pages.css?v=27">
 </head>
 <body>
   <div class="app-shell">
@@ -40,6 +40,18 @@
             <div class="invite-code-actions">
               <button type="button" id="copy-invite-btn" class="btn btn-primary">نسخ الرمز</button>
               <button type="button" id="rotate-invite-btn" class="btn btn-secondary">تجديد الرمز</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="card household-card">
+          <h2 class="section-title">مفتاح الاسترداد</h2>
+          <p class="page-subtitle">احفظ هذا المفتاح لاسترداد حسابك على جهاز آخر أو بعد تسجيل الخروج.</p>
+          <div class="invite-code-box">
+            <code id="recovery-key-value" class="invite-code-text" dir="ltr">------</code>
+            <div class="invite-code-actions">
+              <button type="button" id="copy-recovery-btn" class="btn btn-primary">نسخ المفتاح</button>
+              <button type="button" id="regen-recovery-btn" class="btn btn-secondary">توليد مفتاح جديد</button>
             </div>
           </div>
         </section>
@@ -97,10 +109,19 @@
         <h2 id="logout-dialog-title" class="dialog-title">تأكيد تسجيل الخروج</h2>
         <button type="button" id="logout-dialog-close" class="btn btn-text" aria-label="إغلاق">✕</button>
       </div>
-      <p class="page-subtitle">للعودة لنفس حسابك لاحقاً، ادخل باستخدام كود البيت واسمك الحالي:</p>
-      <div class="invite-code-box">
-        <span id="logout-invite-code" class="invite-code-display">----</span>
-        <button type="button" id="logout-copy-code" class="btn btn-secondary">نسخ الكود</button>
+      <p id="logout-dialog-message" class="page-subtitle">للعودة لحسابك لاحقاً من أي جهاز، انسخ مفتاح الاسترداد واحفظه في مكان آمن:</p>
+      <div id="logout-recovery-section">
+        <div class="invite-code-box">
+          <span id="logout-recovery-code">جاري التوليد…</span>
+          <div class="invite-code-actions">
+            <button type="button" id="logout-copy-recovery" class="btn btn-secondary">نسخ المفتاح</button>
+            <button type="button" id="logout-regen-recovery" class="btn btn-text">توليد مفتاح جديد</button>
+          </div>
+        </div>
+        <label style="display:flex;align-items:center;gap:var(--space-2);margin-block-start:var(--space-3);cursor:pointer;">
+          <input type="checkbox" id="logout-recovery-ack">
+          <span>أؤكد أنني نسخت مفتاح الاسترداد وحفظته في مكان آمن</span>
+        </label>
       </div>
       <div class="dialog-actions">
         <span></span>
@@ -131,6 +152,6 @@
   </div>
 
   <div id="toast-root"></div>
-  <script type="module" src="js/pages/household.js"></script>
+  <script type="module" src="js/pages/household.js?v=27"></script>
 </body>
 </html>

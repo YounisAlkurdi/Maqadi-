@@ -1,4 +1,4 @@
-const CACHE_NAME = "maqadi-v8";
+const CACHE_NAME = "maqadi-v27";
 const SHELL_ASSETS = [
   "/",
   "/index.html",
@@ -16,6 +16,7 @@ const SHELL_ASSETS = [
   "/js/guard.js",
   "/js/pwa.js",
   "/js/shell.js",
+  "/js/components/time.js",
   "/icons/icon.svg",
   "/icons/icon-192.png",
   "/icons/icon-512.png",
@@ -40,7 +41,7 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
   if (
-    (url.protocol !== "http:" && url.protocol !== "https:") ||
+    url.origin !== self.location.origin ||
     event.request.method !== "GET" ||
     url.pathname.startsWith("/api/")
   ) {
@@ -48,7 +49,7 @@ self.addEventListener("fetch", (event) => {
   }
 
   event.respondWith(
-    fetch(event.request)
+    fetch(event.request, { cache: "no-cache" })
       .then((response) => {
         if (response && response.status === 200 && response.type === "basic") {
           const copy = response.clone();

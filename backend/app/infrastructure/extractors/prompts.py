@@ -23,9 +23,12 @@ Rules:
 8. urgency = "urgent" only if the text says so ("ضروري", "اليوم", "هلأ", "مستعجل").
 9. requested_by: use a name from KNOWN_MEMBERS only if the message is clearly attributed to
    that person (chat export format "Name: message"). Otherwise null.
-10. Never invent items. If unsure, lower confidence (0.0-1.0) instead of guessing.
-11. Put fragments that were not requests in "ignored".
+10. Never invent items or notes. If unsure, lower confidence (0.0-1.0) instead of guessing.
+11. note: put brand, fat level, ripeness, or preparation details here
+    (e.g. "المراعي كامل الدسم", "جامدة للسلطة") and keep only the core product name in "name".
+    Use null when no extra detail is mentioned.
+12. Put fragments that were not requests in "ignored".
 
 Schema:
-{"items":[{"name":str,"quantity_text":str|null,"category":str,"urgency":"normal"|"urgent",
+{"items":[{"name":str,"quantity_text":str|null,"note":str|null,"category":str,"urgency":"normal"|"urgent",
 "requested_by":str|null,"source_snippet":str,"confidence":number}],"ignored":[str]}"""

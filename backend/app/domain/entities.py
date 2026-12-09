@@ -3,7 +3,7 @@
 from dataclasses import dataclass, replace
 from datetime import datetime
 
-from app.domain.enums import Category, ItemSource, ItemStatus, MemberRole, Urgency
+from app.domain.enums import Cadence, Category, ItemSource, ItemStatus, MemberRole, Urgency
 from app.domain.errors import InvalidTransitionError
 
 VALID_STATUS_TRANSITIONS: dict[ItemStatus, frozenset[ItemStatus]] = {
@@ -30,6 +30,7 @@ class Member:
     token_hash: str
     created_at: datetime
     role: MemberRole = MemberRole.MEMBER
+    recovery_key_hash: str | None = None
 
 
 @dataclass(frozen=True)
@@ -61,6 +62,11 @@ class Item:
     updated_at: datetime
     bought_at: datetime | None = None
     archived_at: datetime | None = None
+    added_by_member_id: str | None = None
+    assigned_to_member_id: str | None = None
+    assigned_by_member_id: str | None = None
+    deleted_at: datetime | None = None
+    deleted_by_member_id: str | None = None
 
     def transition_to(
         self,
@@ -92,3 +98,40 @@ class Item:
             bought_at=None,
             updated_at=now,
         )
+
+
+@dataclass(frozen=True)
+class ItemEvent:
+    id: str
+    household_id: str
+    item_id: str | None
+    actor_member_id: str | None
+    event_type: str
+    payload_json: str
+    created_at: datetime
+
+
+@dataclass(frozen=True)
+class ItemSuggestion:
+    name: str
+    category: Category
+    quantity_text: str | None = None
+    note: str | None = None
+
+
+@dataclass(frozen=True)
+class RecurringTemplate:
+    id: str
+    household_id: str
+    name: str
+    name_normalized: str
+    quantity_text: str | None
+    note: str | None
+    category: Category
+    cadence: Cadence
+    day_of_week: int | None
+    day_of_month: int | None
+    active: bool
+    last_applied_at: datetime | None
+    created_by_member_id: str | None
+    created_at: datetime

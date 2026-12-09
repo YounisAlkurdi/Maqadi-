@@ -4,8 +4,15 @@ from datetime import datetime
 
 from pydantic import BaseModel
 
-from app.domain.entities import Household, Item, Member
-from app.domain.enums import Category, ItemSource, ItemStatus, MemberRole, Urgency
+from app.domain.entities import (
+    Household,
+    Item,
+    ItemEvent,
+    ItemSuggestion,
+    Member,
+    RecurringTemplate,
+)
+from app.domain.enums import Cadence, Category, ItemSource, ItemStatus, MemberRole, Urgency
 
 
 class ErrorDetail(BaseModel):
@@ -65,6 +72,7 @@ class CreateHouseholdResponse(BaseModel):
     member: MemberOut
     member_token: str
     invite_code: str
+    recovery_key: str
 
 
 class JoinHouseholdRequest(BaseModel):
@@ -77,10 +85,30 @@ class JoinHouseholdResponse(BaseModel):
     household: HouseholdOut
     member: MemberOut
     member_token: str
+    recovery_key: str
+
+
+class RecoverSessionRequest(BaseModel):
+    recovery_key: str
+
+
+class RecoverSessionResponse(BaseModel):
+    household: HouseholdOut
+    member: MemberOut
+    member_token: str
+    recovery_key: str
+
+
+class RecoveryKeyResponse(BaseModel):
+    recovery_key: str
 
 
 class RotateInviteResponse(BaseModel):
     invite_code: str
+
+
+class ChangeRoleRequest(BaseModel):
+    role: MemberRole
 
 
 class MeResponse(BaseModel):
@@ -100,11 +128,16 @@ class ItemOut(BaseModel):
     status: ItemStatus
     urgency: Urgency
     requested_by_member_id: str | None
+    added_by_member_id: str | None = None
+    assigned_to_member_id: str | None = None
+    assigned_by_member_id: str | None = None
     bought_by_member_id: str | None
     source: ItemSource
     created_at: datetime
     updated_at: datetime
     bought_at: datetime | None
+    deleted_at: datetime | None = None
+    deleted_by_member_id: str | None = None
 
     @classmethod
     def from_domain(cls, item: Item) -> "ItemOut":
@@ -119,12 +152,128 @@ class ItemOut(BaseModel):
             status=item.status,
             urgency=item.urgency,
             requested_by_member_id=item.requested_by_member_id,
+            added_by_member_id=item.added_by_member_id,
+            assigned_to_member_id=item.assigned_to_member_id,
+            assigned_by_member_id=item.assigned_by_member_id,
             bought_by_member_id=item.bought_by_member_id,
             source=item.source,
             created_at=item.created_at,
             updated_at=item.updated_at,
             bought_at=item.bought_at,
+            deleted_at=item.deleted_at,
+            deleted_by_member_id=item.deleted_by_member_id,
         )
+
+
+class ItemEventOut(BaseModel):
+    id: str
+    household_id: str
+    item_id: str | None
+    actor_member_id: str | None
+    event_type: str
+    payload_json: str
+    created_at: datetime
+
+    @classmethod
+    def from_domain(cls, ev: ItemEvent) -> "ItemEventOut":
+        return cls(
+            id=ev.id,
+            household_id=ev.household_id,
+            item_id=ev.item_id,
+            actor_member_id=ev.actor_member_id,
+            event_type=ev.event_type,
+            payload_json=ev.payload_json,
+            created_at=ev.created_at,
+        )
+
+
+class TrashListResponse(BaseModel):
+    items: list[ItemOut]
+
+
+class ItemEventListResponse(BaseModel):
+    events: list[ItemEventOut]
+
+
+class SuggestionOut(BaseModel):
+    name: str
+    category: Category
+    quantity_text: str | None = None
+    note: str | None = None
+
+    @classmethod
+    def from_domain(cls, s: ItemSuggestion) -> "SuggestionOut":
+        return cls(
+            name=s.name,
+            category=s.category,
+            quantity_text=s.quantity_text,
+            note=s.note,
+        )
+
+
+class RecurringTemplateOut(BaseModel):
+    id: str
+    household_id: str
+    name: str
+    quantity_text: str | None
+    note: str | None
+    category: Category
+    cadence: Cadence
+    day_of_week: int | None
+    day_of_month: int | None
+    active: bool
+    last_applied_at: datetime | None
+    created_at: datetime
+
+    @classmethod
+    def from_domain(cls, tpl: RecurringTemplate) -> "RecurringTemplateOut":
+        return cls(
+            id=tpl.id,
+            household_id=tpl.household_id,
+            name=tpl.name,
+            quantity_text=tpl.quantity_text,
+            note=tpl.note,
+            category=tpl.category,
+            cadence=tpl.cadence,
+            day_of_week=tpl.day_of_week,
+            day_of_month=tpl.day_of_month,
+            active=tpl.active,
+            last_applied_at=tpl.last_applied_at,
+            created_at=tpl.created_at,
+        )
+
+
+class RecurringListResponse(BaseModel):
+    templates: list[RecurringTemplateOut]
+
+
+class CreateRecurringRequest(BaseModel):
+    name: str
+    quantity_text: str | None = None
+    note: str | None = None
+    category: Category = Category.OTHER
+    cadence: Cadence = Cadence.WEEKLY
+    day_of_week: int | None = None
+    day_of_month: int | None = None
+
+
+class UpdateRecurringRequest(BaseModel):
+    name: str | None = None
+    quantity_text: str | None = None
+    note: str | None = None
+    category: Category | None = None
+    cadence: Cadence | None = None
+    day_of_week: int | None = None
+    day_of_month: int | None = None
+    active: bool | None = None
+
+
+class ApplyRecurringRequest(BaseModel):
+    template_ids: list[str]
+
+
+class ApplyRecurringResponse(BaseModel):
+    items: list[ItemOut]
 
 
 class ListItemsResponse(BaseModel):
@@ -141,6 +290,7 @@ class CreateItemRequest(BaseModel):
     note: str | None = None
     category: Category = Category.OTHER
     urgency: Urgency = Urgency.NORMAL
+    assigned_to_member_id: str | None = None
 
 
 class UpdateItemRequest(BaseModel):
@@ -149,6 +299,11 @@ class UpdateItemRequest(BaseModel):
     note: str | None = None
     category: Category | None = None
     urgency: Urgency | None = None
+    assigned_to_member_id: str | None = None
+
+
+class AssignItemRequest(BaseModel):
+    member_id: str | None = None
 
 
 class SetStatusRequest(BaseModel):
@@ -170,6 +325,7 @@ class PastePreviewRequest(BaseModel):
 class PreviewItemOut(BaseModel):
     name: str
     quantity_text: str | None
+    note: str | None = None
     category: Category
     urgency: Urgency
     requested_by: str | None
@@ -187,10 +343,12 @@ class PastePreviewResponse(BaseModel):
 class ConfirmItemIn(BaseModel):
     name: str
     quantity_text: str | None = None
+    note: str | None = None
     category: Category = Category.OTHER
     urgency: Urgency = Urgency.NORMAL
     requested_by: str | None = None
     merge_with_item_id: str | None = None
+    assigned_to_member_id: str | None = None
 
 
 class PasteConfirmRequest(BaseModel):

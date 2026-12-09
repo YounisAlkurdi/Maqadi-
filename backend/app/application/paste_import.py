@@ -4,9 +4,10 @@ import uuid
 from dataclasses import dataclass, replace
 from typing import Literal
 
+from app.application.items import build_item_event, validate_item_note
 from app.domain.entities import Item
 from app.domain.enums import Category, ItemSource, ItemStatus, Urgency
-from app.domain.errors import ValidationError
+from app.domain.errors import NotFoundError, ValidationError
 from app.domain.normalize import normalize_ar
 from app.domain.ports import Clock, EventBus, ItemExtractor, ItemRepo, MemberRepo
 
@@ -21,6 +22,7 @@ class PreviewItem:
     source_snippet: str
     confidence: float
     merge_with_item_id: str | None
+    note: str | None = None
 
 
 @dataclass(frozen=True)
@@ -34,10 +36,12 @@ class PreviewPasteResult:
 class ConfirmItemInput:
     name: str
     quantity_text: str | None = None
+    note: str | None = None
     category: Category = Category.OTHER
     urgency: Urgency = Urgency.NORMAL
     requested_by: str | None = None
     merge_with_item_id: str | None = None
+    assigned_to_member_id: str | None = None
 
 
 class PreviewPaste:
@@ -88,6 +92,7 @@ class PreviewPaste:
                     source_snippet=ext.source_snippet,
                     confidence=ext.confidence,
                     merge_with_item_id=merge_id,
+                    note=ext.note,
                 )
             )
 
@@ -122,6 +127,7 @@ class ConfirmPaste:
     ) -> list[Item]:
         members = await self._member_repo.list_by_household(household_id)
         member_id_by_name = {m.display_name: m.id for m in members}
+        valid_member_ids = {m.id for m in members}
         now = self._clock.now()
         saved: list[Item] = []
 
@@ -138,27 +144,47 @@ class ConfirmPaste:
                 if entry.quantity_text and entry.quantity_text.strip()
                 else None
             )
+            entry_note = validate_item_note(entry.note)
             requester_id = (
                 member_id_by_name.get(entry.requested_by, current_member_id)
                 if entry.requested_by
                 else current_member_id
             )
+            assignee_id = entry.assigned_to_member_id
+            if assignee_id is not None and assignee_id not in valid_member_ids:
+                raise NotFoundError("Member not found")
 
             if entry.merge_with_item_id:
                 existing = await self._item_repo.get_by_id(household_id, entry.merge_with_item_id)
                 if existing is not None and existing.status == ItemStatus.OPEN:
-                    merged_note = existing.note
+                    merged_note = existing.note or entry_note
                     if qty and qty != existing.quantity_text:
-                        merged_note = f"{existing.note} | {qty}" if existing.note else qty
+                        merged_note = f"{merged_note} | {qty}" if merged_note else qty
+                    merged_assignee = existing.assigned_to_member_id or assignee_id
+                    merged_assigner = (
+                        existing.assigned_by_member_id
+                        if existing.assigned_to_member_id
+                        else (current_member_id if assignee_id else None)
+                    )
                     updated = replace(
                         existing,
                         note=merged_note,
                         urgency=Urgency.URGENT
                         if entry.urgency == Urgency.URGENT
                         else existing.urgency,
+                        assigned_to_member_id=merged_assignee,
+                        assigned_by_member_id=merged_assigner,
                         updated_at=now,
                     )
-                    saved.append(await self._item_repo.update(updated))
+                    merge_event = build_item_event(
+                        household_id=household_id,
+                        item_id=existing.id,
+                        actor_member_id=current_member_id,
+                        event_type="item.edited",
+                        payload={"name": existing.name, "merged_from_paste": True},
+                        created_at=now,
+                    )
+                    saved.append(await self._item_repo.update(updated, event=merge_event))
                     continue
 
             existing_open = await self._item_repo.find_open_by_normalized_name(household_id, norm)
@@ -171,17 +197,28 @@ class ConfirmPaste:
                 name=clean_name,
                 name_normalized=norm,
                 quantity_text=qty,
-                note=None,
+                note=entry_note,
                 category=entry.category,
                 status=ItemStatus.OPEN,
                 urgency=entry.urgency,
                 requested_by_member_id=requester_id,
+                added_by_member_id=current_member_id,
+                assigned_to_member_id=assignee_id,
+                assigned_by_member_id=current_member_id if assignee_id else None,
                 bought_by_member_id=None,
                 source=ItemSource.PASTE,
                 created_at=now,
                 updated_at=now,
             )
-            saved.append(await self._item_repo.create(new_item))
+            add_event = build_item_event(
+                household_id=household_id,
+                item_id=new_item.id,
+                actor_member_id=current_member_id,
+                event_type="item.added",
+                payload={"name": new_item.name, "source": ItemSource.PASTE.value},
+                created_at=now,
+            )
+            saved.append(await self._item_repo.create(new_item, event=add_event))
 
         if saved and self._event_bus is not None:
             payload: dict[str, object] = {

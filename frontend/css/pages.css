@@ -453,6 +453,34 @@
   color: var(--color-text-muted);
 }
 
+.item-note {
+  flex-basis: 100%;
+  font-size: var(--text-secondary);
+  color: var(--color-text-muted);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.item-timing {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: 0.78rem;
+  color: var(--color-text-muted);
+}
+
+.chip-old {
+  background-color: var(--color-surface-raised);
+  color: var(--color-text-muted);
+  border: 1px solid var(--color-border);
+}
+
+.paste-note-input {
+  margin-block-start: var(--space-2);
+  font-size: var(--text-secondary);
+  min-height: 36px;
+}
+
 .item-row--bought .item-name,
 .item-row--bought .item-qty {
   text-decoration: line-through;
@@ -977,4 +1005,158 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
+}
+
+/* F20: Assignee & filters */
+.list-filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.filter-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding-inline: var(--space-3);
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-border);
+  background-color: var(--color-surface);
+  color: var(--color-text);
+  font-size: var(--text-secondary);
+  cursor: pointer;
+}
+
+.filter-chip.is-active,
+.filter-chip[aria-pressed="true"] {
+  background-color: var(--color-primary);
+  border-color: var(--color-primary);
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.btn-claim-item {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding-inline: var(--space-3);
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-primary);
+  background-color: transparent;
+  color: var(--color-primary);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-claim-item:hover {
+  background-color: var(--color-primary);
+  color: #ffffff;
+}
+
+.assignee-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 28px;
+  padding-inline: var(--space-2);
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-border);
+  background-color: var(--color-surface);
+  font-size: 0.78rem;
+  color: var(--color-text);
+}
+
+.assignee-unassign-btn {
+  border: 0;
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  padding: 0 2px;
+  font-size: 0.75rem;
+  line-height: 1;
+}
+
+.assignee-unassign-btn:hover {
+  color: var(--color-urgent);
+}
+
+.paste-assignee-select {
+  margin-block-start: var(--space-1);
+  min-height: 36px;
+}
+
+/* F22: Recurring templates */
+.recurring-due-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  border-color: var(--color-primary);
+  background-color: var(--color-primary-tint);
+}
+
+.recurring-due-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.recurring-due-title {
+  margin: 0;
+  font-size: var(--text-body);
+  font-weight: 700;
+}
+
+.recurring-due-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.recurring-due-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  cursor: pointer;
+}
+
+.recurring-create-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.recurring-create-form .input {
+  flex: 1 1 130px;
+  min-width: 0;
+}
+
+.recurring-list {
+  display: flex;
+  flex-direction: column;
+  max-height: 280px;
+  overflow-y: auto;
+}
+
+@media (max-width: 640px) {
+  .item-row {
+    flex-wrap: wrap;
+    align-items: center;
+    padding: var(--space-3);
+    gap: var(--space-2);
+  }
+
+  .item-main {
+    flex: 1 1 calc(100% - 44px);
+  }
+
+  .item-meta {
+    flex-basis: 100%;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    padding-inline-start: 36px;
+    gap: var(--space-2);
+  }
 }
