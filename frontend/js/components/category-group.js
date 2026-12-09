@@ -1,4 +1,4 @@
-import { renderItemRow } from "./item-row.js";
+import { renderItemRow } from "./item-row.js?v=26";
 
 export function renderCategoryGroup({
   title,

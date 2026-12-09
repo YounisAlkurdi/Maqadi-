@@ -1139,3 +1139,24 @@
   max-height: 280px;
   overflow-y: auto;
 }
+
+@media (max-width: 640px) {
+  .item-row {
+    flex-wrap: wrap;
+    align-items: center;
+    padding: var(--space-3);
+    gap: var(--space-2);
+  }
+
+  .item-main {
+    flex: 1 1 calc(100% - 44px);
+  }
+
+  .item-meta {
+    flex-basis: 100%;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    padding-inline-start: 36px;
+    gap: var(--space-2);
+  }
+}
